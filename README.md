@@ -71,7 +71,7 @@ Arsitektur 6 kontainer yang otomatis dibuat dan dihubungkan pada jaringan intern
 - `goro-postgres`: Basis data PostgreSQL 16 Alpine (Port internal 5432, Host Port default `${POSTGRES_PORT:-5433}` agar tidak bentrok dengan PostgreSQL lokal di port 5432)
 - `goro-redis`: In-memory message broker Redis 7 Alpine (Port internal 6379, Host Port `${REDIS_PORT:-6379}`)
 - `goro-ocr-engine`: Rust Native Vision Engine dengan libtesseract & model `ind`/`eng` (Port internal 8001, Host Port `${OCR_PORT:-8001}`)
-- `goro-web-app`: Next.js 15 Web Server dengan inisialisasi basis data otomatis (Port internal 3000, Host Port `${PORT:-3000}`, disarankan `3020` jika di server port 3000/3010 sudah terpakai)
+- `goro-web-app`: Next.js 15 Web Server dengan inisialisasi basis data otomatis (Port internal 3000, Host Port `127.0.0.1:${PORT:-3000}`, disarankan `3020` jika di server port 3000/3010 sudah terpakai; akses dari luar server melalui Nginx, lihat bagian 2.5)
 - `goro-worker-ocr`: BullMQ Background Worker untuk pemrosesan OCR citra bukti & pHash (`SKIP_DB_INIT=true`)
 - `goro-worker-import`: BullMQ Background Worker untuk impor massal CSV/Excel puluhan ribu baris (`SKIP_DB_INIT=true`)
 
@@ -183,7 +183,7 @@ sudo certbot --nginx -d goro.domain-anda.com
 
 #### Langkah 4: Panduan Domain & Proteksi IP Publik
 - **Menggunakan Subdomain dari Domain yang Sudah Ada:** Jika Anda belum mendaftarkan nama domain baru, Anda dapat memanfaatkan domain utama yang sudah Anda miliki (misalnya `tarunagroup.co.id`). Buat sebuah DNS Record tipe **A** dengan nama host `goro` yang diarahkan ke IP publik server Anda (`goro.tarunagroup.co.id`). Setelah propagasi DNS selesai, Certbot dapat langsung menerbitkan SSL tanpa kendala NXDOMAIN.
-- **Mencegah Akses Langsung via IP Publik:** Agar pengguna hanya dapat mengakses aplikasi melalui domain resmi dan koneksi terenkripsi HTTPS (bukan langsung via `http://IP_PUBLIK:3020`), pastikan firewall server hanya mengizinkan port `80` dan `443` ke publik. Port `3020` dan `5433` cukup dapat diakses oleh localhost (`127.0.0.1`).
+- **Mencegah Akses Langsung via IP Publik:** Agar pengguna hanya dapat mengakses aplikasi melalui domain resmi dan koneksi terenkripsi HTTPS (bukan langsung via `http://IP_PUBLIK:3020`), pastikan firewall server hanya mengizinkan port `80` dan `443` ke publik. Firewall saja tidak cukup untuk port Docker, karena port yang dipublikasikan Docker melewati aturan UFW. Karena itu `docker-compose.yml` mengikat semua port host (`3020`, `5433`, `6379`, `8001`) ke `127.0.0.1`, sehingga hanya Nginx dan proses di server yang bisa menjangkaunya.
 
 ### 2.6 Otomasi Deployment Produksi (Single Command Update)
 

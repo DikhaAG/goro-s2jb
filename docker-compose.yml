@@ -77,7 +77,7 @@ services:
       - uploads_data:/app/uploads
       - logs_data:/app/logs
     ports:
-      - "${PORT:-3000}:3000"
+      - "127.0.0.1:${PORT:-3000}:3000"
     depends_on:
       postgres:
         condition: service_healthy
