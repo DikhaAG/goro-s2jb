@@ -184,6 +184,7 @@ sudo certbot --nginx -d goro.domain-anda.com
 #### Langkah 4: Panduan Domain & Proteksi IP Publik
 - **Menggunakan Subdomain dari Domain yang Sudah Ada:** Jika Anda belum mendaftarkan nama domain baru, Anda dapat memanfaatkan domain utama yang sudah Anda miliki (misalnya `tarunagroup.co.id`). Buat sebuah DNS Record tipe **A** dengan nama host `goro` yang diarahkan ke IP publik server Anda (`goro.tarunagroup.co.id`). Setelah propagasi DNS selesai, Certbot dapat langsung menerbitkan SSL tanpa kendala NXDOMAIN.
 - **Mencegah Akses Langsung via IP Publik:** Agar pengguna hanya dapat mengakses aplikasi melalui domain resmi dan koneksi terenkripsi HTTPS (bukan langsung via `http://IP_PUBLIK:3020`), pastikan firewall server hanya mengizinkan port `80` dan `443` ke publik. Firewall saja tidak cukup untuk port Docker, karena port yang dipublikasikan Docker melewati aturan UFW. Karena itu `docker-compose.yml` mengikat semua port host (`3020`, `5433`, `6379`, `8001`) ke `127.0.0.1`, sehingga hanya Nginx dan proses di server yang bisa menjangkaunya.
+- **Akses Langsung via IP Tanpa Domain:** Bila server belum punya domain, set `WEB_BIND_ADDRESS="0.0.0.0"` di `.env` agar aplikasi bisa dibuka di `http://IP_PUBLIK:3020`, dan samakan `NEXTAUTH_URL` serta `BETTER_AUTH_URL` dengan alamat itu. Hanya port web-app yang terpengaruh; Postgres, Redis, dan OCR tetap di `127.0.0.1`. Koneksinya HTTP biasa tanpa enkripsi, jadi kembalikan ke `127.0.0.1` begitu domain dan HTTPS lewat Nginx siap.
 
 ### 2.6 Otomasi Deployment Produksi (Single Command Update)
 
