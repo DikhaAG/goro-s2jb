@@ -8,6 +8,7 @@ import * as crypto from "crypto";
 import { rateLimits } from "@/server/rateLimits/live";
 import { logAuditEvent } from "@/server/services/auditService";
 import { createAuthHooks } from "@/server/session/authHooks";
+import { requestHostOrigins } from "@/server/session/requestOrigin";
 import { logger } from "@/lib/logger";
 import { getRoleMaxAgeSeconds, shouldUseSecureCookie } from "./auth-constants";
 
@@ -84,6 +85,7 @@ const authHooks = createAuthHooks({
 export const auth = betterAuth({
   appName: "GORO S2JB Command Center",
   baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
+  trustedOrigins: requestHostOrigins,
   // No fallback: better-auth refuses to start without BETTER_AUTH_SECRET outside tests.
   secret: process.env.BETTER_AUTH_SECRET,
   database: prismaAdapter(prisma, {
