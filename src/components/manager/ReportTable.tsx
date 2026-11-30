@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import {
   createColumnHelper,
   flexRender,
@@ -25,23 +25,11 @@ import {
   Building2,
   ChevronDown,
   ChevronRight,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  Columns3,
-  Layers,
-  ListFilter,
   RotateCcw,
   Search,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { cn, formatNumber } from "@/lib/utils";
 import {
   achievementPercentage,
@@ -182,11 +170,6 @@ const STATUS_FILTERS: { value: StatusFilter; label: string; activeClass: string;
     activeClass: "bg-[#b45309] text-white border-[#b45309]",
     idleClass: "bg-[#fff7ed] text-[#b45309] border-[#fed7aa] hover:bg-[#ffedd5]",
   },
-];
-
-const GROUPING_OPTIONS = [
-  { grouped: true, label: "Grup UP3", Icon: Layers },
-  { grouped: false, label: "Peringkat ULP", Icon: ListFilter },
 ];
 
 const METRIC_TILE_CLASSES = {
@@ -351,7 +334,6 @@ function buildColumns(mode: ReportMode): ColumnDef<ReportRow, any>[] {
     columnHelper.display({
       id: "no",
       header: "NO",
-      enableHiding: false,
       meta: { align: "center", headerClassName: "w-12", cellClassName: "px-3", label: "Nomor" },
       cell: ({ row, table }) => (
         <span className="font-mono text-[#64748b]">{leafNumberOf(table, row.id)}</span>
@@ -361,14 +343,12 @@ function buildColumns(mode: ReportMode): ColumnDef<ReportRow, any>[] {
     columnHelper.accessor("up3Name", {
       id: GROUP_COLUMN,
       header: "UP3",
-      enableHiding: false,
       meta: { align: "left", label: "UP3" },
       cell: (info) => <span className="font-medium text-[#475569]">{info.getValue()}</span>,
     }),
     columnHelper.accessor("ulpName", {
       id: "ulpName",
       header: "NAMA ULP",
-      enableHiding: false,
       meta: { align: "left", label: "Nama ULP" },
       cell: (info) => <span className="font-semibold text-[#0f172a]">{info.getValue()}</span>,
       aggregatedCell: ({ row }) => <GroupLabelButton row={row} />,
@@ -471,29 +451,6 @@ export function ReportTable({ mode: modeKey, groups, grandTotal: serverGrandTota
   );
 }
 
-function ToolbarToggle({
-  pressed,
-  onClick,
-  className,
-  children,
-}: {
-  pressed: boolean;
-  onClick: () => void;
-  className: string;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={pressed}
-      className={cn("text-xs font-semibold transition-colors cursor-pointer focus-utility-ring", className)}
-    >
-      {children}
-    </button>
-  );
-}
-
 function ReportToolbar({
   table,
   tableLabel,
@@ -503,150 +460,70 @@ function ReportToolbar({
   tableLabel: string;
   totalCount: number;
 }) {
-  const { globalFilter = "", sorting, grouping } = table.getState();
+  const { globalFilter = "", sorting } = table.getState();
   const statusColumn = table.getColumn("status")!;
   const statusFilter = (statusColumn.getFilterValue() as AchievementStatus | undefined) ?? "ALL";
   const counts = statusCounts(table);
-  const isGrouped = grouping.length > 0;
-  const isAllGroupsExpanded = table.getIsAllRowsExpanded();
-  const hideableColumns = table.getAllLeafColumns().filter((column) => column.getCanHide());
-
-  const showGrouped = (grouped: boolean) => {
-    table.setGrouping(grouped ? [GROUP_COLUMN] : []);
-    if (grouped) table.setExpanded(true);
-  };
 
   return (
-    <div className="p-4 border-b border-[#e2e8f0] bg-[#f8fafc] space-y-3">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search
-            className="w-4 h-4 text-[#64748b] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden
-          />
-          <input
-            type="text"
-            value={globalFilter}
-            onChange={(e) => table.setGlobalFilter(e.target.value)}
-            placeholder={SEARCH_PLACEHOLDER}
-            aria-label={`Cari data di ${tableLabel}`}
-            className="w-full bg-white border border-[#cbd5e1] text-[#0f172a] placeholder-[#64748b] text-xs rounded-xl pl-9 pr-9 min-h-[44px] sm:min-h-[38px] transition-all focus-utility-ring"
-          />
-          {globalFilter && (
-            <button
-              type="button"
-              onClick={() => table.resetGlobalFilter()}
-              aria-label="Hapus pencarian"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[#64748b] hover:text-[#0f172a] hover:bg-[#f1f5f9] cursor-pointer focus-utility-ring"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            className="inline-flex items-center p-0.5 rounded-xl bg-white border border-[#cbd5e1]"
-            role="group"
-            aria-label="Mode pengelompokan tabel"
+    <div className="p-4 border-b border-[#e2e8f0] bg-[#f8fafc] flex flex-col lg:flex-row lg:items-center gap-3">
+      <div className="relative w-full lg:max-w-xs">
+        <Search
+          className="w-4 h-4 text-[#64748b] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+          aria-hidden
+        />
+        <input
+          type="text"
+          value={globalFilter}
+          onChange={(e) => table.setGlobalFilter(e.target.value)}
+          placeholder={SEARCH_PLACEHOLDER}
+          aria-label={`Cari data di ${tableLabel}`}
+          className="w-full bg-white border border-[#cbd5e1] text-[#0f172a] placeholder-[#64748b] text-xs rounded-xl pl-9 pr-9 min-h-[44px] transition-all focus-utility-ring"
+        />
+        {globalFilter && (
+          <button
+            type="button"
+            onClick={() => table.resetGlobalFilter()}
+            aria-label="Hapus pencarian"
+            className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 inline-flex items-center justify-center rounded-lg text-[#64748b] hover:text-[#0f172a] hover:bg-[#f1f5f9] cursor-pointer focus-utility-ring"
           >
-            {GROUPING_OPTIONS.map(({ grouped, label, Icon }) => (
-              <ToolbarToggle
-                key={label}
-                pressed={isGrouped === grouped}
-                onClick={() => showGrouped(grouped)}
-                className={cn(
-                  "min-h-[40px] sm:min-h-[34px] px-3 rounded-lg inline-flex items-center gap-1.5",
-                  isGrouped === grouped ? "bg-[#e7eeff] text-[#006877]" : "text-[#475569] hover:text-[#0f172a]"
-                )}
-              >
-                <Icon className="w-3.5 h-3.5" aria-hidden />
-                <span>{label}</span>
-              </ToolbarToggle>
-            ))}
-          </div>
-
-          {isGrouped && table.getRowModel().rows.length > 0 && (
-            <button
-              type="button"
-              onClick={() => table.toggleAllRowsExpanded(!isAllGroupsExpanded)}
-              className="min-h-[44px] sm:min-h-[36px] px-3 rounded-xl bg-white border border-[#cbd5e1] text-xs font-semibold text-[#334155] hover:text-[#006877] hover:border-[#00a2b9] inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-utility-ring"
-            >
-              {isAllGroupsExpanded ? (
-                <ChevronsDownUp className="w-3.5 h-3.5" aria-hidden />
-              ) : (
-                <ChevronsUpDown className="w-3.5 h-3.5" aria-hidden />
-              )}
-              <span>{isAllGroupsExpanded ? "Tutup Semua Grup" : "Buka Semua Grup"}</span>
-            </button>
-          )}
-
-          {hideableColumns.length > 0 && (
-            <div className="hidden md:block">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    className="min-h-[36px] px-3 rounded-xl bg-white border border-[#cbd5e1] text-xs font-semibold text-[#334155] hover:text-[#006877] hover:border-[#00a2b9] inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-utility-ring"
-                  >
-                    <Columns3 className="w-3.5 h-3.5" aria-hidden />
-                    <span>Kolom</span>
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
-                  <DropdownMenuLabel>Tampilkan Kolom</DropdownMenuLabel>
-                  {hideableColumns.map((column) => (
-                    <DropdownMenuCheckboxItem
-                      key={column.id}
-                      checked={column.getIsVisible()}
-                      onCheckedChange={(checked) => column.toggleVisibility(checked)}
-                      // Keep the menu open so several columns can be toggled in one go.
-                      onSelect={(e) => e.preventDefault()}
-                    >
-                      {column.columnDef.meta?.label ?? column.id}
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          )}
-        </div>
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter status capaian">
-          {STATUS_FILTERS.map((option) => (
-            <ToolbarToggle
-              key={option.value}
-              pressed={statusFilter === option.value}
-              onClick={() => statusColumn.setFilterValue(option.value === "ALL" ? undefined : option.value)}
-              className={cn(
-                "min-h-[36px] px-3 py-1 rounded-lg border",
-                statusFilter === option.value ? option.activeClass : option.idleClass
-              )}
-            >
-              {option.label} ({counts[option.value]})
-            </ToolbarToggle>
-          ))}
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter status capaian">
+        {STATUS_FILTERS.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={statusFilter === option.value}
+            onClick={() => statusColumn.setFilterValue(option.value === "ALL" ? undefined : option.value)}
+            className={cn(
+              "min-h-[44px] px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer focus-utility-ring",
+              statusFilter === option.value ? option.activeClass : option.idleClass
+            )}
+          >
+            {option.label} ({counts[option.value]})
+          </button>
+        ))}
 
-          {(hasActiveLocalFilter(table) || sorting.length > 0) && (
-            <button
-              type="button"
-              onClick={() => resetLocalFilters(table)}
-              className="min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-semibold text-[#475569] hover:text-[#0f172a] hover:bg-[#e2e8f0]/60 inline-flex items-center gap-1 cursor-pointer focus-utility-ring"
-            >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden />
-              <span>Reset</span>
-            </button>
-          )}
-        </div>
-
-        <div className="text-xs text-[#475569]">
-          Menampilkan{" "}
-          <span className="font-mono font-bold text-[#0f172a]">{table.getFilteredRowModel().flatRows.length}</span>{" "}
-          dari <span className="font-mono font-bold text-[#0f172a]">{totalCount}</span> ULP
-        </div>
+        {(hasActiveLocalFilter(table) || sorting.length > 0) && (
+          <button
+            type="button"
+            onClick={() => resetLocalFilters(table)}
+            className="min-h-[44px] px-2.5 rounded-lg text-xs font-semibold text-[#475569] hover:text-[#0f172a] hover:bg-[#e2e8f0]/60 inline-flex items-center gap-1 cursor-pointer focus-utility-ring"
+          >
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden />
+            <span>Reset</span>
+          </button>
+        )}
       </div>
+
+      <p className="text-xs text-[#475569] lg:ml-auto">
+        <span className="font-mono font-bold text-[#0f172a]">{table.getFilteredRowModel().flatRows.length}</span> dari{" "}
+        <span className="font-mono font-bold text-[#0f172a]">{totalCount}</span> ULP
+      </p>
     </div>
   );
 }
@@ -739,7 +616,8 @@ function HeaderCell({ header }: { header: Header<ReportRow, unknown> }) {
       scope="col"
       aria-sort={sorted ? ARIA_SORT[sorted] : canSort ? "none" : undefined}
       className={cn(
-        "py-3 px-3.5 border-r border-[#e2e8f0] last:border-r-0 whitespace-nowrap select-none",
+        // Headers wrap onto two lines so all eight columns fit beside the sidebar without a sideways scroll.
+        "py-3 px-3 border-r border-[#e2e8f0] last:border-r-0 select-none",
         ALIGN_CLASS[align],
         column.columnDef.meta?.headerClassName
       )}
@@ -749,7 +627,7 @@ function HeaderCell({ header }: { header: Header<ReportRow, unknown> }) {
           type="button"
           onClick={column.getToggleSortingHandler()}
           className={cn(
-            "inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[11px] hover:text-[#0f172a] transition-colors cursor-pointer rounded-md px-1 py-0.5 focus-utility-ring",
+            "inline-flex items-center gap-1.5 font-bold uppercase tracking-wide leading-tight text-[11px] hover:text-[#0f172a] transition-colors cursor-pointer rounded-md px-1 py-0.5 focus-utility-ring",
             align === "right" && "flex-row-reverse",
             sorted ? "text-[#006877]" : "text-[#475569]"
           )}

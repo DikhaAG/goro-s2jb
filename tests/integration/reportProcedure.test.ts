@@ -33,7 +33,7 @@ describe("Task 5: Report Router & Target Immutability Integration", () => {
       req: undefined,
     });
 
-    await expect(fieldCaller.report.getKpis({})).rejects.toThrowError(TRPCError);
+    await expect(fieldCaller.report.getMonthly({})).rejects.toThrowError(TRPCError);
 
     const pegawaiCaller = appRouter.createCaller({
       prisma,
@@ -45,19 +45,13 @@ describe("Task 5: Report Router & Target Immutability Integration", () => {
     await expect(pegawaiCaller.report.getDaily({})).rejects.toThrowError(TRPCError);
   });
 
-  it("should allow MANAGER to query Executive KPIs, Daily, and Monthly Reports", async () => {
+  it("should allow MANAGER to query the Daily and Monthly Reports", async () => {
     const managerCaller = appRouter.createCaller({
       prisma,
       redis,
       user: managerUser,
       req: undefined,
     });
-
-    const kpis = await managerCaller.report.getKpis({});
-    expect(kpis).toBeDefined();
-    expect(typeof kpis.totalCumulativeRealization).toBe("number");
-    expect(typeof kpis.cumulativeAchievementRate).toBe("number");
-    expect(Array.isArray(kpis.top3Ulps)).toBe(true);
 
     const daily = await managerCaller.report.getDaily({});
     expect(daily.groups).toBeDefined();

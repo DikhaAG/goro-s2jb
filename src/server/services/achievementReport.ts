@@ -369,23 +369,6 @@ export function createAchievementReport({ db, now, syncStamp = noSyncStamp }: Ac
     };
   }
 
-  /** KPI Eksekutif: UID-wide totals plus the three best and worst ULPs by cumulative achievement. */
-  async function kpis(posisi: PosisiTanggal) {
-    const report = await monthly(posisi);
-    const ulps = report.groups.flatMap((g) => g.ulps);
-    const ranked = [...ulps].sort((a, b) => b.cumulativePercentage - a.cumulativePercentage);
-    return {
-      posisiTanggal: posisi.date,
-      totalCumulativeRealization: report.grandTotal.cumulativeRealization,
-      totalCumulativeTarget: report.grandTotal.cumulativeTarget,
-      cumulativeAchievementRate: report.grandTotal.cumulativePercentage,
-      dailyRealizationToday: report.grandTotal.dailyRealization,
-      dailyTargetToday: report.grandTotal.dailyTarget,
-      top3Ulps: ranked.slice(0, 3),
-      bottom3Ulps: [...ranked].reverse().slice(0, 3),
-    };
-  }
-
   async function setCalendar(
     entries: Array<{ date: DayKey; dailyTarget: number }>
   ): Promise<SetCalendarResult> {
@@ -475,7 +458,6 @@ export function createAchievementReport({ db, now, syncStamp = noSyncStamp }: Ac
     daily,
     monthly,
     pacing,
-    kpis,
     calendar: monthTargets,
     setCalendar,
     exportDocument,

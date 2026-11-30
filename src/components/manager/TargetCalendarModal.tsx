@@ -83,7 +83,6 @@ export function TargetCalendarModal({ isOpen, onClose, initialDate }: TargetCale
       utils.report.getTargetCalendar.invalidate();
       utils.report.getDaily.invalidate();
       utils.report.getMonthly.invalidate();
-      utils.report.getKpis.invalidate();
       utils.report.getPacing.invalidate();
     },
     onError: (err) => {

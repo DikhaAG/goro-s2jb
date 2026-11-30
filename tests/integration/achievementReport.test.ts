@@ -237,17 +237,6 @@ describe("Laporan Capaian: reports", () => {
     expect(atPosisi.actualCumulative).toBe(monthly.grandTotal.cumulativeRealization);
   });
 
-  it("KPI Eksekutif reads the same UID-wide totals as the unfiltered Laporan Bulanan", async () => {
-    const p = posisi("2099-03-10");
-    const [kpis, monthly] = await Promise.all([report().kpis(p), report().monthly(p)]);
-    expect(kpis.totalCumulativeTarget).toBe(monthly.grandTotal.cumulativeTarget);
-    expect(kpis.totalCumulativeRealization).toBe(monthly.grandTotal.cumulativeRealization);
-    expect(kpis.dailyTargetToday).toBe(monthly.grandTotal.dailyTarget);
-    expect(kpis.top3Ulps).toHaveLength(3);
-    expect(kpis.top3Ulps[0].cumulativePercentage).toBeGreaterThanOrEqual(kpis.top3Ulps[2].cumulativePercentage);
-    expect(kpis.bottom3Ulps[0].cumulativePercentage).toBeLessThanOrEqual(kpis.bottom3Ulps[2].cumulativePercentage);
-  });
-
   it("changing today's target leaves yesterday's reports unchanged (AC-4)", async () => {
     const yesterday = posisi("2099-03-10");
     const dailyBefore = await report().daily(yesterday, { up3Id });

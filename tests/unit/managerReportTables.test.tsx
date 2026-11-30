@@ -113,8 +113,9 @@ describe("Manager TanStack Report Tables", () => {
     expect(html).toContain("ULP KENTEN");
     expect(html).toContain("TOTAL UID S2JB");
     expect(html).toContain("105.0%");
-    expect(html).toContain("Grup UP3");
-    expect(html).toContain("Peringkat ULP");
+    // The toolbar keeps only search and the status filter; grouping and column toggles were removed.
+    expect(html).not.toContain("Peringkat ULP");
+    expect(html).not.toContain("Buka Semua Grup");
     expect(html).toContain("Semua (2)");
     expect(html).toContain("Tercapai (1)");
     expect(html).toContain("Tidak Tercapai (1)");

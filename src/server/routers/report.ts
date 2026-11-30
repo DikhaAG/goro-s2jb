@@ -86,13 +86,6 @@ export const reportRouter = router({
     return report.monthly(posisiOrThrow(report, input?.posisiTanggal), { up3Id: input?.up3Id });
   }),
 
-  getKpis: executiveProcedure
-    .input(z.object({ posisiTanggal: z.string().optional() }).optional())
-    .query(async ({ ctx, input }) => {
-      const report = reportFor(ctx);
-      return report.kpis(posisiOrThrow(report, input?.posisiTanggal));
-    }),
-
   getPacing: executiveProcedure
     .input(
       z

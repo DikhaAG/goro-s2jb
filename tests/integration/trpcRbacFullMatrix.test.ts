@@ -149,27 +149,27 @@ describe("Task 12.4: Layer 4 tRPC RBAC Procedure Matrix Verification Suite", () 
 
   describe("3. Executive Procedure Guard (executiveProcedure: report.*)", () => {
     it("should reject unauthenticated guest with UNAUTHORIZED", async () => {
-      await expect(guestCaller.report.getKpis()).rejects.toMatchObject({
+      await expect(guestCaller.report.getMonthly()).rejects.toMatchObject({
         code: "UNAUTHORIZED",
       });
     });
 
     it("should reject Petugas Lapangan and Pegawai Triase with FORBIDDEN", async () => {
-      await expect(fieldCaller.report.getKpis()).rejects.toMatchObject({
+      await expect(fieldCaller.report.getMonthly()).rejects.toMatchObject({
         code: "FORBIDDEN",
       });
 
-      await expect(operatorCaller.report.getKpis()).rejects.toMatchObject({
+      await expect(operatorCaller.report.getMonthly()).rejects.toMatchObject({
         code: "FORBIDDEN",
       });
     });
 
-    it("should allow Manager and Super Admin to fetch executive KPIs and daily summaries", async () => {
-      const managerRes = await managerCaller.report.getKpis();
-      expect(managerRes).toHaveProperty("totalCumulativeRealization");
+    it("should allow Manager and Super Admin to fetch the monthly report", async () => {
+      const managerRes = await managerCaller.report.getMonthly();
+      expect(managerRes).toHaveProperty("grandTotal.cumulativeRealization");
 
-      const adminRes = await adminCaller.report.getKpis();
-      expect(adminRes).toHaveProperty("totalCumulativeRealization");
+      const adminRes = await adminCaller.report.getMonthly();
+      expect(adminRes).toHaveProperty("grandTotal.cumulativeRealization");
     });
   });
 

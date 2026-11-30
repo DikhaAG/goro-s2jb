@@ -58,12 +58,22 @@ function formatFileSizeKb(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-function getTodayString(): string {
-  const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const dd = String(now.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
+const entryDateFormatter = new Intl.DateTimeFormat("id-ID", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "Asia/Jakarta",
+});
+
+/** The server stamps the entry date when it receives the form; this only shows which day that will be. */
+function useTodayLabel(): string {
+  const [label, setLabel] = useState(() => entryDateFormatter.format(new Date()));
+  useEffect(() => {
+    const timer = window.setInterval(() => setLabel(entryDateFormatter.format(new Date())), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return label;
 }
 
 function buildDefaultValues(appVersionId = ""): IntakeFormValues {
@@ -71,7 +81,6 @@ function buildDefaultValues(appVersionId = ""): IntakeFormValues {
     up3Id: "",
     ulpId: "",
     playstoreReviewerName: "",
-    entryDate: getTodayString(),
     appVersionId,
     originalReviewerName: "",
     reviewerCategory: "Pelanggan",
@@ -112,6 +121,7 @@ export function IntakeForm() {
     defaultValues: buildDefaultValues(latestVersionId),
   });
 
+  const todayLabel = useTodayLabel();
   const [isProcessingImage, setIsProcessingImage] = useState(false);
   const [successInfo, setSuccessInfo] = useState<SuccessInfo | null>(null);
 
@@ -122,12 +132,12 @@ export function IntakeForm() {
     }
   }, [latestVersionId, getValues, resetField]);
 
-  // Keep UP3, ULP, date and version so a field officer can submit several reviews in a row.
+  // Keep UP3, ULP and version so a field officer can submit several reviews in a row.
   useEffect(() => {
     if (!isSubmitSuccessful) return;
-    const { up3Id, ulpId, entryDate, appVersionId } = getValues();
+    const { up3Id, ulpId, appVersionId } = getValues();
     reset(
-      { ...buildDefaultValues(appVersionId), up3Id, ulpId, entryDate },
+      { ...buildDefaultValues(appVersionId), up3Id, ulpId },
       { keepDefaultValues: true }
     );
   }, [isSubmitSuccessful, getValues, reset]);
@@ -240,22 +250,20 @@ export function IntakeForm() {
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor="entryDate"
+              <p
+                id="entryDateLabel"
                 className="text-[11px] font-bold text-[#475569] uppercase tracking-wider flex items-center gap-1.5"
               >
-                <Calendar className="w-3.5 h-3.5 text-[#0284c7]" />
+                <Calendar className="w-3.5 h-3.5 text-[#0284c7]" aria-hidden />
                 <span>Tanggal Entri</span>
-                <span className="text-[#dc2626] font-bold">*</span>
-              </label>
-              <input
-                id="entryDate"
-                type="date"
-                aria-invalid={errors.entryDate ? true : undefined}
-                {...register("entryDate")}
-                className={`${inputBaseClass} ${borderClass(!!errors.entryDate)}`}
-              />
-              <FieldError message={errors.entryDate?.message} />
+              </p>
+              <p
+                aria-labelledby="entryDateLabel"
+                className="flex min-h-[44px] w-full items-center rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] px-3.5 py-2.5 text-xs sm:text-sm text-[#0f172a]"
+              >
+                {todayLabel}
+              </p>
+              <p className="text-[11px] text-[#475569]">Tercatat otomatis saat formulir dikirim.</p>
             </div>
           </div>
 
