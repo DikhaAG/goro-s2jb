@@ -209,12 +209,14 @@ Skrip [`scripts/deploy.sh`](scripts/deploy.sh) secara otomatis mengeksekusi 5 ta
   ```bash
   bash scripts/backup-db.sh
   ```
-  Salinan basis data akan disimpan dalam format terkompresi di folder `backups/` dengan penamaan timestamp (contoh: `backups/backup_goro_s2jb_20261106_120000.sql.gz`).
+  Salinan basis data disimpan terkompresi di `backups/db/` dengan penamaan timestamp (contoh: `backups/db/goro_backup_20261106_120000.sql.gz`). Bila Docker terpasang, `pg_dump` dijalankan di dalam kontainer `goro-postgres` memakai kredensial kontainer itu, sehingga tidak tertukar dengan PostgreSQL lain di host. Tanpa Docker (atau dengan `BACKUP_MODE=native`), skrip memakai `pg_dump` host dan `DATABASE_URL` dari `.env`. Lokasi bisa diganti dengan `BACKUP_DIR=/path/lain`. Skrip gagal (exit non-zero) bila dump rusak atau tidak lengkap, dan `deploy.sh` membatalkan deployment dalam kondisi itu.
 
 - **Memulihkan Basis Data (Restore):**
   ```bash
-  bash scripts/restore-db.sh backups/backup_goro_s2jb_20261106_120000.sql.gz
+  docker compose stop web-app worker-ocr worker-import
+  bash scripts/restore-db.sh backups/db/goro_backup_20261106_120000.sql.gz
   ```
+  Skrip memeriksa keutuhan berkas, meminta Anda mengetik nama database sebagai konfirmasi, membackup kondisi saat ini, lalu menghapus dan membuat ulang database sebelum mengisinya. Hasilnya persis isi backup, termasuk ketika backup berasal dari versi skema yang lebih lama (untuk rollback). Restore berjalan dalam satu transaksi, jadi error di tengah jalan tidak meninggalkan data setengah jadi. Di mode Docker, skrip menolak berjalan selama kontainer aplikasi masih menyala. Opsi: `--yes` untuk eksekusi non-interaktif, `--no-backup` untuk melewati backup pengaman. Sebelum menyalakan aplikasi lagi, pastikan versi kode sesuai backup, karena `web-app` menjalankan `prisma migrate deploy` saat start.
 
 ---
 

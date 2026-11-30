@@ -43,7 +43,14 @@ fi
 # 2. Pencadangan Basis Data Otomatis Sebelum Pembaruan (Pre-Deploy Backup)
 if [ -f "${PROJECT_DIR}/scripts/backup-db.sh" ]; then
     echo -e "${YELLOW}[1/5] Melakukan pencadangan basis data otomatis sebelum pembaruan...${NC}"
-    bash "${PROJECT_DIR}/scripts/backup-db.sh" || echo -e "${YELLOW}⚠️ Peringatan: Backup database dilewati (database baru atau belum aktif).${NC}"
+    if [ "$(sudo docker inspect -f '{{.State.Running}}' goro-postgres 2>/dev/null || true)" = "true" ]; then
+        if ! BACKUP_MODE=docker bash "${PROJECT_DIR}/scripts/backup-db.sh"; then
+            echo -e "${RED}❌ Backup database gagal. Deployment dibatalkan agar migrasi tidak berjalan tanpa cadangan.${NC}"
+            exit 1
+        fi
+    else
+        echo -e "${YELLOW}⚠️ Kontainer goro-postgres belum berjalan (instalasi baru). Backup dilewati.${NC}"
+    fi
 fi
 
 # 3. Menarik Kode Sumber Terbaru dari Git
