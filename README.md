@@ -68,7 +68,7 @@ Komputer host **hanya memerlukan Docker Engine & Docker Compose** (tidak perlu m
    ```
 
 Arsitektur 6 kontainer yang otomatis dibuat dan dihubungkan pada jaringan internal `goro_network`:
-- `goro-postgres`: Basis data PostgreSQL 16 Alpine (Port internal 5432, Host Port default `${POSTGRES_PORT:-5432}`, disarankan `5433` jika di server port 5432 sudah terpakai)
+- `goro-postgres`: Basis data PostgreSQL 16 Alpine (Port internal 5432, Host Port default `${POSTGRES_PORT:-5433}` agar tidak bentrok dengan PostgreSQL lokal di port 5432)
 - `goro-redis`: In-memory message broker Redis 7 Alpine (Port internal 6379, Host Port `${REDIS_PORT:-6379}`)
 - `goro-ocr-engine`: Rust Native Vision Engine dengan libtesseract & model `ind`/`eng` (Port internal 8001, Host Port `${OCR_PORT:-8001}`)
 - `goro-web-app`: Next.js 15 Web Server dengan inisialisasi basis data otomatis (Port internal 3000, Host Port `${PORT:-3000}`, disarankan `3020` jika di server port 3000/3010 sudah terpakai)
