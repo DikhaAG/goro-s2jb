@@ -19,9 +19,17 @@ out/
 build/
 dist/
 
-# Rust build target
-rust-services/goro-engine/target/
+# Rust engine: built from its own context (rust-services/goro-engine), never part of the web image
+rust-services/
 **/target/
+
+# Database dumps written by scripts/backup-db.sh on every deploy: they would grow the build
+# context each time, bust the `COPY . .` cache, and leave copies of the data in the build cache.
+backups/
+
+# Agent tooling and worktrees
+.claude/
+.agents/
 
 # Local runtime data and secrets
 .env
