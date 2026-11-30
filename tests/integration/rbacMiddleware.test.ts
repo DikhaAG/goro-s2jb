@@ -223,7 +223,6 @@ describe("Integrated RBAC Matrix & Route Protection (AC-2, AC-3, AC-4)", () => {
           up3Id: "up3_1",
           ulpId: "ulp_1",
           playstoreReviewerName: "Ahmad",
-          entryDate: "2026-03-01",
           evidenceImageBase64: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
           appVersionId: "v1",
           originalReviewerName: "Ahmad",

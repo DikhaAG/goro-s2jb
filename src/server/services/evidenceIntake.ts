@@ -4,6 +4,7 @@ import { enqueueEvidenceVerification } from "./evidenceVerification";
 import { isValidUnitPair } from "./unitHierarchy";
 import { discardEvidenceImage, storeEvidenceImage, type EvidenceImageType } from "@/lib/storage";
 import { ACCEPTED_IMAGE_TYPES, MAX_FILE_SIZE_BYTES } from "@/lib/validators/intake";
+import { wibDateOf } from "@/lib/wibDate";
 
 export interface IntakeOfficer {
   id: string;
@@ -15,8 +16,6 @@ export interface EvidenceSubmission {
   up3Id: string;
   ulpId: string;
   playstoreReviewerName: string;
-  /** YYYY-MM-DD */
-  entryDate: string;
   appVersionId: string;
   originalReviewerName?: string;
   reviewerCategory?: string;
@@ -38,13 +37,21 @@ export interface EvidenceIntakeDeps {
   storageRoot: string;
   uploadQuota: { consume(officerId: string): Promise<{ allowed: boolean; retryAfterSeconds: number }> };
   enqueueVerification?: typeof enqueueEvidenceVerification;
+  now?: () => Date;
 }
 
 /**
  * Pengumpulan Eviden: accepts or rejects an Eviden Ulasan submitted by a Petugas Lapangan.
+ * The entry date is the moment the server receives the entry, never a date the client sends.
  */
 export function createEvidenceIntake(deps: EvidenceIntakeDeps) {
-  const { prisma, storageRoot, uploadQuota, enqueueVerification = enqueueEvidenceVerification } = deps;
+  const {
+    prisma,
+    storageRoot,
+    uploadQuota,
+    enqueueVerification = enqueueEvidenceVerification,
+    now = () => new Date(),
+  } = deps;
 
   /** The bytes decide the type. Client-declared MIME types and filenames are never trusted. */
   function detectEvidenceType(bytes: Buffer): EvidenceImageType | null {
@@ -67,17 +74,18 @@ export function createEvidenceIntake(deps: EvidenceIntakeDeps) {
         return { ok: false, reason: "invalid-unit-pair" };
       }
 
-      const evidencePath = await storeEvidenceImage(storageRoot, input.evidence, mime, input.entryDate);
+      const receivedAt = now();
+      const evidencePath = await storeEvidenceImage(storageRoot, input.evidence, mime, wibDateOf(receivedAt));
 
       let review: { id: string };
       try {
         review = await prisma.ratingReview.create({
           data: {
-            timestamp: new Date(),
+            timestamp: receivedAt,
             up3Id: input.up3Id,
             ulpId: input.ulpId,
             playstoreReviewerName: input.playstoreReviewerName,
-            entryDate: new Date(input.entryDate),
+            entryDate: receivedAt,
             evidenceImagePath: evidencePath,
             appVersionId: input.appVersionId,
             originalReviewerName: input.originalReviewerName || input.playstoreReviewerName,
@@ -87,6 +95,7 @@ export function createEvidenceIntake(deps: EvidenceIntakeDeps) {
             isDuplicate: false,
             source: ReviewSource.INTAKE,
             submittedById: officer.id,
+            createdAt: receivedAt,
           },
         });
       } catch (err) {

@@ -7,6 +7,7 @@ import { ocrQueue } from "@/server/queues/ocrQueue";
 import fs from "fs";
 import path from "path";
 import { BASE_UPLOAD_DIR } from "@/lib/storage";
+import { wibToday } from "@/lib/wibDate";
 
 describe("Intake Mutation Procedure (trpc.intake.submitReview)", () => {
   let caller: ReturnType<typeof appRouter.createCaller>;
@@ -72,7 +73,6 @@ describe("Intake Mutation Procedure (trpc.intake.submitReview)", () => {
       appVersionId,
       playstoreReviewerName: "Hendra Wijaya",
       originalReviewerName: "Hendra Wijaya",
-      entryDate: "2026-05-18",
       reviewerCategory: "Pelanggan",
       fieldNotes: "Ulasan dari pelanggan gardu 4",
       evidenceImageBase64: sampleBase64,
@@ -80,7 +80,7 @@ describe("Intake Mutation Procedure (trpc.intake.submitReview)", () => {
 
     expect(result.success).toBe(true);
     expect(result.reviewId).toBeDefined();
-    expect(result.evidencePath).toContain("evidence/2026/05/18");
+    expect(result.evidencePath).toContain(`evidence/${wibToday().replaceAll("-", "/")}/`);
     expect(result.latencyMs).toBeLessThan(1000); // Fast server response
 
     createdReviewId = result.reviewId;

@@ -39,6 +39,7 @@ async function main() {
   await prisma.appVersion.deleteMany();
 
   // 2. Seed UP3 & ULP (Unit Pelaksana Pelayanan Pelanggan)
+  // The 7 UP3 and 46 ULP of UID S2JB, as listed in docs/GORO S2JB 2026 (Jawaban).xlsx (sheets note and LAPORAN BULANAN).
   const up3Data = [
     {
       code: 'UP3_PLG',
@@ -51,39 +52,81 @@ async function main() {
         { code: 'ULP_SKY', name: 'ULP SEKAYU' },
         { code: 'ULP_PKB', name: 'ULP PANGKALAN BALAI' },
         { code: 'ULP_MRN', name: 'ULP MARIANA' },
+        { code: 'ULP_SLL', name: 'ULP SUNGAI LILIN' },
       ],
     },
     {
       code: 'UP3_OI',
       name: 'UP3 OGAN ILIR',
       ulps: [
-        { code: 'ULP_IND', name: 'ULP INDRALAYA' },
+        { code: 'ULP_IND', name: 'ULP INDERALAYA' },
         { code: 'ULP_TGM', name: 'ULP TUGU MULYO' },
         { code: 'ULP_KYA', name: 'ULP KAYU AGUNG' },
         { code: 'ULP_PBM', name: 'ULP PRABUMULIH' },
-        { code: 'ULP_MRE', name: 'ULP MUARA ENIM' },
       ],
     },
     {
-      code: 'UP3_BKL',
-      name: 'UP3 BENGKULU',
+      code: 'UP3_LHT',
+      name: 'UP3 LAHAT',
       ulps: [
-        { code: 'ULP_CRP', name: 'ULP CURUP' },
-        { code: 'ULP_NSI', name: 'ULP NUSA INDAH' },
-        { code: 'ULP_AGM', name: 'ULP ARGA MAKMUR' },
-        { code: 'ULP_MNN', name: 'ULP MANNA' },
-        { code: 'ULP_MKM', name: 'ULP MUKOMUKO' },
+        { code: 'ULP_MRE', name: 'ULP MUARA ENIM' },
+        { code: 'ULP_LMB', name: 'ULP LEMBAYUNG' },
+        { code: 'ULP_PGA', name: 'ULP PAGAR ALAM' },
+        { code: 'ULP_BTR', name: 'ULP BATURAJA' },
+        { code: 'ULP_MTP', name: 'ULP MARTAPURA' },
+        { code: 'ULP_MRD', name: 'ULP MUARA DUA' },
+      ],
+    },
+    {
+      code: 'UP3_LLG',
+      name: 'UP3 LUBUK LINGGAU',
+      ulps: [
+        { code: 'ULP_LLG', name: 'ULP LUBUK LINGGAU' },
+        { code: 'ULP_MBT', name: 'ULP MUARA BELITI' },
+        { code: 'ULP_PDP', name: 'ULP PENDOPO' },
+        { code: 'ULP_TBT', name: 'ULP TEBING TINGGI' },
+        { code: 'ULP_MRT', name: 'ULP MURA TARA' },
       ],
     },
     {
       code: 'UP3_JMB',
       name: 'UP3 JAMBI',
       ulps: [
-        { code: 'ULP_MTB', name: 'ULP MUARA TEBO' },
+        { code: 'ULP_TLP', name: 'ULP TELANAI PURA' },
         { code: 'ULP_KTB', name: 'ULP KOTA BARU' },
-        { code: 'ULP_TLP', name: 'ULP TELANAIPURA' },
+        { code: 'ULP_SBR', name: 'ULP SEBERANG KOTA' },
+        { code: 'ULP_MBL', name: 'ULP MUARA BULIAN' },
+        { code: 'ULP_KLT', name: 'ULP KUALA TUNGKAL' },
+        { code: 'ULP_SBK', name: 'ULP SABAK' },
+      ],
+    },
+    {
+      code: 'UP3_MBG',
+      name: 'UP3 MUARA BUNGO',
+      ulps: [
+        { code: 'ULP_MBG', name: 'ULP MUARA BUNGO' },
         { code: 'ULP_BNG', name: 'ULP BANGKO' },
         { code: 'ULP_SRL', name: 'ULP SAROLANGUN' },
+        { code: 'ULP_MTB', name: 'ULP MUARA TEBO' },
+        { code: 'ULP_RBJ', name: 'ULP RIMBO BUJANG' },
+        { code: 'ULP_KST', name: 'ULP KERSIK TUO' },
+        { code: 'ULP_SPN', name: 'ULP SUNGAI PENUH' },
+      ],
+    },
+    {
+      code: 'UP3_BKL',
+      name: 'UP3 BENGKULU',
+      ulps: [
+        { code: 'ULP_TSG', name: 'ULP TELUK SEGARA' },
+        { code: 'ULP_TAS', name: 'ULP TAIS' },
+        { code: 'ULP_NSI', name: 'ULP NUSA INDAH' },
+        { code: 'ULP_CRP', name: 'ULP CURUP' },
+        { code: 'ULP_KPH', name: 'ULP KEPAHIANG' },
+        { code: 'ULP_MRA', name: 'ULP MUARA AMAN' },
+        { code: 'ULP_MNN', name: 'ULP MANNA' },
+        { code: 'ULP_AGM', name: 'ULP ARGA MAKMUR' },
+        { code: 'ULP_MKM', name: 'ULP MUKOMUKO' },
+        { code: 'ULP_BTH', name: 'ULP BINTUHAN' },
       ],
     },
   ];
@@ -111,7 +154,7 @@ async function main() {
       createdUlps[ulp.code] = createdUlp.id;
     }
   }
-  console.log(`✅ Berhasil membuat 4 UP3 dan 24 ULP.`);
+  console.log(`✅ Berhasil membuat ${up3Data.length} UP3 dan ${Object.keys(createdUlps).length} ULP.`);
 
   // 3. Seed App Versions (Versi PLN Mobile)
   const versions = ['V5.2.79', 'V5.2.75', 'V5.2.71', 'V5.2.70', 'V5.2.68', 'V5.2.66'];

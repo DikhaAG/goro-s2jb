@@ -226,6 +226,33 @@ describe("Review Workflow Deep Module", () => {
     expect(markReportsUpdated).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects an edited entry date after today (WIB) and accepts today", async () => {
+    const workflow = createReviewWorkflow({
+      prisma: mockPrisma,
+      markReportsUpdated,
+      enqueueVerification,
+      // 30 Nov 2026, 06:00 WIB: still 29 Nov in UTC.
+      now: () => new Date("2026-11-29T23:00:00.000Z"),
+    });
+
+    await expect(
+      workflow.update({ id: "rev-1", entryDate: "2026-12-01" }, operatorActor)
+    ).rejects.toThrow(/melebihi waktu sekarang/);
+    expect(mockPrisma.ratingReview.update).not.toHaveBeenCalled();
+
+    await workflow.update({ id: "rev-1", entryDate: "2026-11-30" }, operatorActor);
+    expect(mockPrisma.ratingReview.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("filters entry dates by whole WIB days", () => {
+    const where = buildReviewWhereClause({ dateFrom: "2026-07-02", dateTo: "2026-07-03" });
+
+    expect(where.entryDate).toEqual({
+      gte: new Date("2026-07-01T17:00:00.000Z"),
+      lt: new Date("2026-07-03T17:00:00.000Z"),
+    });
+  });
+
   it("stamps reports cache on update, bulkUpdate, delete, bulkDelete, and deleteAll", async () => {
     const workflow = createReviewWorkflow({
       prisma: mockPrisma,

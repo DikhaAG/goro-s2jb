@@ -9,6 +9,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { enqueueEvidenceVerification } from "./evidenceVerification";
 import { isValidUnitPair } from "./unitHierarchy";
+import { wibDateOf, wibDayStart } from "@/lib/wibDate";
 
 export interface ReviewActor {
   id: string;
@@ -22,7 +23,10 @@ export interface ReviewWorkflowDeps {
   /** The Laporan Capaian sync stamp; called after every change to a review's status. */
   markReportsUpdated?: () => Promise<void>;
   enqueueVerification?: typeof enqueueEvidenceVerification;
+  now?: () => Date;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type ValidationStatusFilter =
   | "ALL"
@@ -209,15 +213,14 @@ export function buildReviewWhereClause(
     where.isDuplicate = input.isDuplicate;
   }
 
+  // Whole WIB days, the same bucketing Laporan Capaian uses.
   if (input.dateFrom || input.dateTo) {
     where.entryDate = {};
     if (input.dateFrom) {
-      where.entryDate.gte = new Date(input.dateFrom);
+      where.entryDate.gte = wibDayStart(input.dateFrom.slice(0, 10));
     }
     if (input.dateTo) {
-      const to = new Date(input.dateTo);
-      to.setHours(23, 59, 59, 999);
-      where.entryDate.lte = to;
+      where.entryDate.lt = new Date(wibDayStart(input.dateTo.slice(0, 10)).getTime() + DAY_MS);
     }
   }
 
@@ -248,6 +251,7 @@ export function createReviewWorkflow(deps: ReviewWorkflowDeps) {
     prisma,
     markReportsUpdated = async () => {},
     enqueueVerification = enqueueEvidenceVerification,
+    now = () => new Date(),
   } = deps;
 
   return {
@@ -555,7 +559,17 @@ export function createReviewWorkflow(deps: ReviewWorkflowDeps) {
         updateData.ulp = { connect: { id: input.ulpId } };
       }
       if (input.entryDate !== undefined) {
-        updateData.entryDate = new Date(input.entryDate);
+        const entryDate = new Date(input.entryDate);
+        if (Number.isNaN(entryDate.getTime())) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Tanggal entri tidak valid." });
+        }
+        if (wibDateOf(entryDate) > wibDateOf(now())) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `Tanggal entri ${wibDateOf(entryDate)} melebihi waktu sekarang.`,
+          });
+        }
+        updateData.entryDate = entryDate;
       }
       if (input.appVersionId !== undefined) {
         updateData.appVersion = { connect: { id: input.appVersionId } };

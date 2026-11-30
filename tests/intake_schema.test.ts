@@ -6,7 +6,6 @@ describe("Intake Form Validation Schema (src/lib/validators/intake.ts)", () => {
     up3Id: "up3_plg_test",
     ulpId: "ulp_riv_test",
     playstoreReviewerName: "Ahmad Dani",
-    entryDate: "2026-05-20",
     appVersionId: "ver_5279_test",
     originalReviewerName: "Ahmad Dani",
     reviewerCategory: "Pelanggan",
@@ -25,7 +24,6 @@ describe("Intake Form Validation Schema (src/lib/validators/intake.ts)", () => {
       up3Id: "",
       ulpId: "",
       playstoreReviewerName: "",
-      entryDate: "",
       appVersionId: "",
       evidenceImageBase64: "",
     };
@@ -38,18 +36,15 @@ describe("Intake Form Validation Schema (src/lib/validators/intake.ts)", () => {
       expect(fieldErrors).toContain("up3Id");
       expect(fieldErrors).toContain("ulpId");
       expect(fieldErrors).toContain("playstoreReviewerName");
-      expect(fieldErrors).toContain("entryDate");
       expect(fieldErrors).toContain("appVersionId");
       expect(fieldErrors).toContain("evidenceImageBase64");
     }
   });
 
-  it("should reject invalid date format", () => {
-    const result = intakeReviewSchema.safeParse({
-      ...validPayload,
-      entryDate: "20-05-2026", // Wrong format (expected YYYY-MM-DD)
-    });
-    expect(result.success).toBe(false);
+  it("drops a client entry date: the server stamps it when the entry arrives", () => {
+    const result = intakeReviewSchema.safeParse({ ...validPayload, entryDate: "2030-01-01" });
+    expect(result.success).toBe(true);
+    expect(result.success && "entryDate" in result.data).toBe(false);
   });
 
   it("should reject disallowed file types (e.g. PDF or GIF)", () => {

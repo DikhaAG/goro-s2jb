@@ -11,10 +11,6 @@ export const intakeReviewSchema = z.object({
     .trim()
     .min(1, "Nama pengulas Play Store wajib diisi")
     .max(150, "Nama pengulas maksimal 150 karakter"),
-  entryDate: z
-    .string()
-    .min(1, "Tanggal entri wajib diisi")
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal harus YYYY-MM-DD"),
   appVersionId: z.string().min(1, "Versi PLN Mobile wajib dipilih"),
   originalReviewerName: z.string().trim().max(150).optional().default(""),
   reviewerCategory: z.string().trim().default("Pelanggan"),

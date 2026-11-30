@@ -1,6 +1,7 @@
 import fs from "fs";
 import * as csv from "fast-csv";
 import ExcelJS from "exceljs";
+import { wibDateOf, wibWallClock } from "@/lib/wibDate";
 import type { CsvExportReviewRow, RawReviewRow, StopSignal } from "./types";
 
 export const MIGRATION_CSV_HEADERS = [
@@ -32,92 +33,65 @@ function cellText(val: unknown): string {
   return String(unwrapped).trim();
 }
 
-/**
- * Parses Excel serial dates, ISO strings, Indonesian DD/MM/YYYY dates, and Google Form M/D/YYYY timestamps.
- */
-export function parseExcelOrStandardDate(val: unknown): Date {
-  const unwrapped = unwrapCellValue(val);
-  if (unwrapped instanceof Date) return unwrapped;
-  if (!unwrapped) return new Date();
+const MS_PER_DAY = 86400 * 1000;
+const EXCEL_EPOCH_SERIAL = 25569; // 1970-01-01
 
-  const num = Number(unwrapped);
-  if (!Number.isNaN(num) && num > 20000 && num < 80000) {
-    const ms = (num - 25569) * 86400 * 1000;
-    return new Date(ms);
+function toInt(part: string | undefined): number {
+  return part ? parseInt(part, 10) : 0;
+}
+
+/**
+ * Reads a spreadsheet date cell as a WIB wall-clock time, so the result does not
+ * depend on the server timezone (production runs in a UTC container).
+ *
+ * Slash dates are day-first (DD/MM/YYYY), the format of the Form Responses
+ * export in both the Timestamp and Tanggal Masuk columns. Returns null for an
+ * empty, unreadable, or impossible date; callers decide what that means.
+ */
+export function parseSpreadsheetDate(val: unknown): Date | null {
+  const unwrapped = unwrapCellValue(val);
+  if (unwrapped === null || unwrapped === undefined || unwrapped === "") return null;
+
+  // ExcelJS encodes the cell's wall-clock time as if it were UTC.
+  if (unwrapped instanceof Date) {
+    if (Number.isNaN(unwrapped.getTime())) return null;
+    return wibWallClock(
+      unwrapped.getUTCFullYear(),
+      unwrapped.getUTCMonth() + 1,
+      unwrapped.getUTCDate(),
+      unwrapped.getUTCHours(),
+      unwrapped.getUTCMinutes(),
+      unwrapped.getUTCSeconds()
+    );
+  }
+
+  const num = typeof unwrapped === "number" ? unwrapped : Number(String(unwrapped).trim());
+  if (Number.isFinite(num) && num > 20000 && num < 80000) {
+    const wallClockAsUtc = new Date(Math.round((num - EXCEL_EPOCH_SERIAL) * MS_PER_DAY));
+    return parseSpreadsheetDate(wallClockAsUtc);
   }
 
   const str = String(unwrapped).trim();
 
-  // 1. ISO format: YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss
-  const isoMatch = str.match(
-    /^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/
-  );
-  if (isoMatch) {
-    const [, y, m, d, hh, mm, ss] = isoMatch;
-    return new Date(
-      parseInt(y, 10),
-      parseInt(m, 10) - 1,
-      parseInt(d, 10),
-      hh ? parseInt(hh, 10) : 0,
-      mm ? parseInt(mm, 10) : 0,
-      ss ? parseInt(ss, 10) : 0
-    );
+  // An explicit Z or +07:00 already names an instant (for example our own CSV export).
+  if (/^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/i.test(str)) {
+    const instant = new Date(str);
+    return Number.isNaN(instant.getTime()) ? null : instant;
   }
 
-  // 2. Date only: DD/MM/YYYY or D/M/YYYY (Indonesian Google Sheets date format)
-  const dateOnlyMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (dateOnlyMatch) {
-    const p1 = parseInt(dateOnlyMatch[1], 10);
-    const p2 = parseInt(dateOnlyMatch[2], 10);
-    const year = parseInt(dateOnlyMatch[3], 10);
-
-    let day: number;
-    let month: number;
-    if (p1 > 12) {
-      day = p1;
-      month = p2;
-    } else if (p2 > 12) {
-      month = p1;
-      day = p2;
-    } else {
-      day = p1;
-      month = p2;
-    }
-    return new Date(year, month - 1, day);
+  const iso = str.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/);
+  if (iso) {
+    const [, y, m, d, hh, mm, ss] = iso;
+    return wibWallClock(toInt(y), toInt(m), toInt(d), toInt(hh), toInt(mm), toInt(ss));
   }
 
-  // 3. Date with time: e.g. 7/2/2026 11:02:22 or 25/7/2026 11:02:22
-  const dateTimeMatch = str.match(
-    /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/
-  );
-  if (dateTimeMatch) {
-    const p1 = parseInt(dateTimeMatch[1], 10);
-    const p2 = parseInt(dateTimeMatch[2], 10);
-    const year = parseInt(dateTimeMatch[3], 10);
-    const hh = parseInt(dateTimeMatch[4], 10);
-    const mm = parseInt(dateTimeMatch[5], 10);
-    const ss = dateTimeMatch[6] ? parseInt(dateTimeMatch[6], 10) : 0;
-
-    let day: number;
-    let month: number;
-    if (p1 > 12) {
-      day = p1;
-      month = p2;
-    } else if (p2 > 12) {
-      month = p1;
-      day = p2;
-    } else {
-      // Google Sheets default timestamp format is M/D/YYYY
-      month = p1;
-      day = p2;
-    }
-    return new Date(year, month - 1, day, hh, mm, ss);
+  const dayFirst = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/);
+  if (dayFirst) {
+    const [, d, m, y, hh, mm, ss] = dayFirst;
+    return wibWallClock(toInt(y), toInt(m), toInt(d), toInt(hh), toInt(mm), toInt(ss));
   }
 
-  const parsed = new Date(str);
-  if (!Number.isNaN(parsed.getTime())) return parsed;
-
-  return new Date();
+  return null;
 }
 
 /**
@@ -140,23 +114,32 @@ export function isGhostOrBlankRow(cells: unknown[]): boolean {
  */
 export function normalizeSpreadsheetRow(
   rowNumber: number,
-  cells: unknown[]
+  cells: unknown[],
+  now: Date = new Date()
 ):
   | { ok: true; row: RawReviewRow }
   | { ok: false; error: { rowNumber: number; raw: string; reason: string } } {
+  const reject = (reason: string) => ({
+    ok: false as const,
+    error: { rowNumber, raw: JSON.stringify(cells.slice(0, 13)), reason },
+  });
+
   const up3Name = cellText(cells[1]);
   const ulpName = cellText(cells[2]);
   const playstoreReviewerName = cellText(cells[3]);
 
   if (!up3Name || !ulpName || !playstoreReviewerName) {
-    return {
-      ok: false,
-      error: {
-        rowNumber,
-        raw: JSON.stringify(cells.slice(0, 13)),
-        reason: "Kolom wajib (UP3, ULP, atau Nama Pengulas) kosong",
-      },
-    };
+    return reject("Kolom wajib (UP3, ULP, atau Nama Pengulas) kosong");
+  }
+
+  // Laporan Capaian counts a row on its entry date, so a guessed date would land in the wrong day or month.
+  const timestamp = parseSpreadsheetDate(cells[0]);
+  const entryDate = cellText(cells[4]) ? parseSpreadsheetDate(cells[4]) : timestamp;
+  if (!entryDate) {
+    return reject("Tanggal entri kosong atau tidak valid (format yang diterima: DD/MM/YYYY)");
+  }
+  if (entryDate.getTime() > now.getTime()) {
+    return reject(`Tanggal entri ${wibDateOf(entryDate)} melebihi waktu sekarang`);
   }
 
   const dupUpper = cellText(cells[10]).toUpperCase();
@@ -174,11 +157,11 @@ export function normalizeSpreadsheetRow(
     ok: true,
     row: {
       rowNumber,
-      timestamp: parseExcelOrStandardDate(cells[0]),
+      timestamp: timestamp ?? entryDate,
       up3Name,
       ulpName,
       playstoreReviewerName,
-      entryDate: parseExcelOrStandardDate(cells[4] || cells[0]),
+      entryDate,
       evidenceImagePath: cellText(cells[5]),
       versionName: cellText(cells[6]) || "V5.2.79",
       originalReviewerName: cellText(cells[7]) || playstoreReviewerName,

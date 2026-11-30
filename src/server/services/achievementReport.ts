@@ -229,13 +229,17 @@ export function createAchievementReport({ db, now, syncStamp = noSyncStamp }: Ac
     };
   }
 
-  /** APPROVED reviews per ULP per WIB day, from the 1st of the month through the Posisi Tanggal. */
+  /**
+   * APPROVED reviews per ULP per WIB day, from the 1st of the month through the Posisi Tanggal.
+   * UP3 membership goes through the ULP, the same way the rows are grouped, so a review whose
+   * stored UP3 disagrees with its ULP still lands in exactly one place.
+   */
   async function realizations(posisi: PosisiTanggal, filter: UnitFilter) {
     const rows = await db.ratingReview.findMany({
       where: {
         validationStatus: ValidationStatus.APPROVED,
         entryDate: { gte: wibDayStart(dayKey(posisi.year, posisi.month, 1)), lt: wibDayStart(nextDay(posisi.date)) },
-        ...(filter.up3Id ? { up3Id: filter.up3Id } : {}),
+        ...(filter.up3Id ? { ulp: { up3Id: filter.up3Id } } : {}),
         ...(filter.ulpId ? { ulpId: filter.ulpId } : {}),
       },
       select: { ulpId: true, entryDate: true },

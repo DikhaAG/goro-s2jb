@@ -5,7 +5,6 @@ import path from "path";
 import { Role } from "@prisma/client";
 import {
   createMigrationBatch,
-  parseExcelOrStandardDate,
   resolveMigrationFilePath,
   streamSpreadsheetRows,
 } from "@/server/services/migrationBatch";
@@ -318,15 +317,15 @@ describe("Batch Migrasi (migrationBatch deep module)", () => {
     const csvPath = path.join(migrationDir, "sample.csv");
     const csvLines = [
       "Column 1,Column 2,Column 3,Column 4,Column 5,Column 6,Column 7,Column 8,Column 9,Column 10,Column 11,Column 12,Column 13",
-      "7/2/2026 11:02:22,UP3 OGAN ILIR,ULP TUGU MULYO,Rudi Tabuci,02/07/2026,https://drive.google.com/open?id=driveIdNew1,V5.2.79,rudi tabuci,Pelanggan,,TIDAK,TRUE,",
+      "02/07/2026 11:02:22,UP3 OGAN ILIR,ULP TUGU MULYO,Rudi Tabuci,02/07/2026,https://drive.google.com/open?id=driveIdNew1,V5.2.79,rudi tabuci,Pelanggan,,TIDAK,TRUE,",
       // Intra-batch duplicate (same Drive ID + reviewer, different Drive URL format)
-      "7/2/2026 11:05:00,UP3 OGAN ILIR,ULP TUGU MULYO,Rudi Tabuci,02/07/2026,https://drive.google.com/file/d/driveIdNew1/view,V5.2.79,rudi tabuci,Pelanggan,,TIDAK,TRUE,",
+      "02/07/2026 11:05:00,UP3 OGAN ILIR,ULP TUGU MULYO,Rudi Tabuci,02/07/2026,https://drive.google.com/file/d/driveIdNew1/view,V5.2.79,rudi tabuci,Pelanggan,,TIDAK,TRUE,",
       // Inter-batch duplicate against pre-existing DB review
-      "7/2/2026 12:00:00,UP3 PALEMBANG,ULP RIVAI,Existing Reviewer,02/07/2026,https://drive.google.com/open?id=existingDriveId,V5.2.79,Existing Reviewer,Pelanggan,,TIDAK,1,",
+      "02/07/2026 12:00:00,UP3 PALEMBANG,ULP RIVAI,Existing Reviewer,02/07/2026,https://drive.google.com/open?id=existingDriveId,V5.2.79,Existing Reviewer,Pelanggan,,TIDAK,1,",
       // Malformed row (missing UP3 & ULP)
-      "7/2/2026 12:30:00,,,Broken Row,02/07/2026,https://drive.google.com/open?id=broken1,V5.2.79,Broken,Pelanggan,,TIDAK,1,",
+      "02/07/2026 12:30:00,,,Broken Row,02/07/2026,https://drive.google.com/open?id=broken1,V5.2.79,Broken,Pelanggan,,TIDAK,1,",
       // Valid row 2
-      "7/2/2026 13:33:40,UP3 PALEMBANG,ULP PANGKALAN BALAI,Eta,02/07/2026,https://drive.google.com/open?id=driveIdNew2,V5.2.79,Eta,Pelanggan,,TIDAK,FALSE,",
+      "02/07/2026 13:33:40,UP3 PALEMBANG,ULP PANGKALAN BALAI,Eta,02/07/2026,https://drive.google.com/open?id=driveIdNew2,V5.2.79,Eta,Pelanggan,,TIDAK,FALSE,",
     ];
     for (let i = 0; i < 12; i++) {
       csvLines.push(",,,,,,,,,,TIDAK,FALSE,");
@@ -385,6 +384,44 @@ describe("Batch Migrasi (migrationBatch deep module)", () => {
     expect(recordTelemetry).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "queue_job", outcome: "completed" })
     );
+  });
+
+  it("files each row under its own ULP and its parent UP3, and rejects unknown ULPs and future dates", async () => {
+    const csvPath = path.join(migrationDir, "units.csv");
+    await fs.promises.writeFile(
+      csvPath,
+      [
+        "Column 1,Column 2,Column 3,Column 4,Column 5,Column 6,Column 7,Column 8,Column 9,Column 10,Column 11,Column 12,Column 13",
+        // Spacing variant of ULP PANGKALAN BALAI, with the wrong UP3 typed in.
+        "02/07/2026 10:00:00,UP3 OGAN ILIR,PANGKALANBALAI,Andi,02/07/2026,,V5.2.79,Andi,Pelanggan,,TIDAK,TRUE,",
+        // Not in master data: must not be filed under some other ULP.
+        "02/07/2026 10:05:00,UP3 PALEMBANG,ULP ANTAH BERANTAH,Budi,02/07/2026,,V5.2.79,Budi,Pelanggan,,TIDAK,TRUE,",
+        // Entry date far in the future.
+        "02/07/2026 10:10:00,UP3 PALEMBANG,ULP RIVAI,Citra,02/07/2099,,V5.2.79,Citra,Pelanggan,,TIDAK,TRUE,",
+      ].join("\n")
+    );
+
+    const db = createInMemoryMigrationDb();
+    const module = createMigrationBatch({
+      prisma: db,
+      redis: createInMemoryRedis(),
+      baseUploadDir: tempDir,
+      importQueue: { add: vi.fn().mockResolvedValue({ id: "job-1" }) },
+      enqueueVerification: vi.fn().mockResolvedValue({ enqueuedCount: 0 }),
+      recordTelemetry: vi.fn().mockResolvedValue(undefined),
+      audit: vi.fn().mockResolvedValue({}),
+    });
+    const { batchId } = await module.start(pegawaiOwner, { filePath: csvPath, fileName: "units.csv", fileSize: 512 });
+    const result = await module.ingest({ importBatchId: batchId, filePath: csvPath, userId: pegawaiOwner.id });
+
+    expect(result.processedRows).toBe(1);
+    expect(result.failedRows).toBe(2);
+    expect(db.reviews).toHaveLength(1);
+    expect(db.reviews[0]).toMatchObject({ ulpId: "ulp-pb", up3Id: "up3-plg", playstoreReviewerName: "Andi" });
+
+    const reasons = db.errors.map((e: any) => e.errorReason).join("\n");
+    expect(reasons).toMatch(/ULP "ULP ANTAH BERANTAH" tidak terdaftar/);
+    expect(reasons).toMatch(/Tanggal entri 2099-07-02 melebihi waktu sekarang/);
   });
 
   it("reads reference XLSX Form Responses 1 through the shared 13-col normalizer", async () => {
@@ -521,18 +558,5 @@ describe("Batch Migrasi (migrationBatch deep module)", () => {
     expect(fallbackDownload.kind).toBe("csv_fallback");
     expect(fallbackDownload.buffer.toString("utf-8")).toContain("Nama Pengulas Play Store");
     expect(fallbackDownload.buffer.toString("utf-8")).toContain("Rudi");
-  });
-
-  it("parses Indonesian DD/MM/YYYY and Google Form M/D/YYYY timestamps deterministically", () => {
-    const d1 = parseExcelOrStandardDate("02/07/2026");
-    expect(d1.getFullYear()).toBe(2026);
-    expect(d1.getMonth()).toBe(6);
-    expect(d1.getDate()).toBe(2);
-
-    const dt = parseExcelOrStandardDate("7/2/2026 11:02:22");
-    expect(dt.getFullYear()).toBe(2026);
-    expect(dt.getMonth()).toBe(6);
-    expect(dt.getDate()).toBe(2);
-    expect(dt.getHours()).toBe(11);
   });
 });

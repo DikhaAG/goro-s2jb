@@ -63,7 +63,6 @@ describe("Task 7.1: Automated Critical User Journey Full Loop Integration (AC-1,
       appVersionId: appVer.id,
       playstoreReviewerName: testReviewerName,
       originalReviewerName: testReviewerName,
-      entryDate: new Date().toISOString().split("T")[0],
       evidenceImageBase64: dummyBase64,
     });
 
@@ -187,7 +186,6 @@ describe("Task 7.1: Automated Critical User Journey Full Loop Integration (AC-1,
       appVersionId: appVer.id,
       playstoreReviewerName: testReviewerName + " Clone",
       originalReviewerName: testReviewerName + " Clone",
-      entryDate: new Date().toISOString().split("T")[0],
       evidenceImageBase64: dummyBase64,
     });
 

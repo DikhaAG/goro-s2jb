@@ -115,7 +115,6 @@ describe("Comprehensive End-to-End Integration Test Suite: UI + Rust Vision Engi
         appVersionId: testAppVersion.id,
         playstoreReviewerName: testName,
         originalReviewerName: testName,
-        entryDate: new Date().toISOString().split("T")[0],
         evidenceImageBase64: `data:image/png;base64,${testBase64}`,
       });
 

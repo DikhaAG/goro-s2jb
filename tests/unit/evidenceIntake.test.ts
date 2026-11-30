@@ -8,13 +8,14 @@ const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
 
 const officer = { id: "usr_field_01", up3Id: "up3_plg", ulpId: "ulp_riv" };
+// 27 Nov 2026, 01:30 WIB, which is still the 26th in UTC.
+const RECEIVED_AT = new Date("2026-11-26T18:30:00.000Z");
 
 function submission(overrides: Partial<EvidenceSubmission> = {}): EvidenceSubmission {
   return {
     up3Id: "up3_plg",
     ulpId: "ulp_riv",
     playstoreReviewerName: "Rina Pelanggan",
-    entryDate: "2026-11-27",
     appVersionId: "ver_1",
     originalReviewerName: "",
     reviewerCategory: "Pelanggan",
@@ -38,7 +39,7 @@ describe("Pengumpulan Eviden (evidenceIntake.submit)", () => {
   let enqueueVerification: ReturnType<typeof vi.fn>;
 
   function intake() {
-    return createEvidenceIntake({ prisma, storageRoot, uploadQuota, enqueueVerification });
+    return createEvidenceIntake({ prisma, storageRoot, uploadQuota, enqueueVerification, now: () => RECEIVED_AT });
   }
 
   beforeEach(async () => {
@@ -58,7 +59,7 @@ describe("Pengumpulan Eviden (evidenceIntake.submit)", () => {
     await fs.promises.rm(storageRoot, { recursive: true, force: true });
   });
 
-  it("accepts a valid submission: stores the image under its entry date, records a PENDING review and queues Verifikasi Eviden", async () => {
+  it("accepts a valid submission: stores the image under its WIB entry date, records a PENDING review and queues Verifikasi Eviden", async () => {
     const result = await intake().submit(officer, submission());
 
     expect(result).toEqual({ ok: true, reviewId: "rev_123", evidencePath: expect.any(String) });
@@ -73,7 +74,9 @@ describe("Pengumpulan Eviden (evidenceIntake.submit)", () => {
         ulpId: "ulp_riv",
         playstoreReviewerName: "Rina Pelanggan",
         originalReviewerName: "Rina Pelanggan",
-        entryDate: new Date("2026-11-27"),
+        timestamp: RECEIVED_AT,
+        entryDate: RECEIVED_AT,
+        createdAt: RECEIVED_AT,
         evidenceImagePath: result.evidencePath,
         appVersionId: "ver_1",
         reviewerCategory: "Pelanggan",
@@ -87,6 +90,14 @@ describe("Pengumpulan Eviden (evidenceIntake.submit)", () => {
       { reviewId: "rev_123", evidenceImagePath: result.evidencePath, expectedReviewerName: "Rina Pelanggan" },
       expect.objectContaining({ priority: 1, markQueuedInDb: false })
     );
+  });
+
+  it("stamps the entry date with the moment it is received and ignores a date sent by the client", async () => {
+    const tampered = { ...submission(), entryDate: "2030-01-01" } as EvidenceSubmission;
+    const result = await intake().submit(officer, tampered);
+
+    expect(result.ok && result.evidencePath).toMatch(/^evidence\/2026\/11\/27\//);
+    expect(prisma.ratingReview.create.mock.calls[0][0].data.entryDate).toEqual(RECEIVED_AT);
   });
 
   it("names the stored file after the detected image type, not after anything the client claims", async () => {

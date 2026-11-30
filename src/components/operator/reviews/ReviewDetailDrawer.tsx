@@ -6,6 +6,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { cn } from "@/lib/utils";
+import { wibDateOf, wibToday } from "@/lib/wibDate";
 import { trpc } from "@/lib/trpc";
 import {
   X,
@@ -166,9 +167,7 @@ export function ReviewDetailDrawer({
         originalReviewerName: rev.originalReviewerName || "",
         up3Id: rev.up3Id || "",
         ulpId: rev.ulpId || "",
-        entryDate: rev.entryDate
-          ? new Date(rev.entryDate).toISOString().split("T")[0]
-          : "",
+        entryDate: rev.entryDate ? wibDateOf(new Date(rev.entryDate)) : "",
         reviewerCategory: rev.reviewerCategory || "Pelanggan",
         validationStatus: (rev.validationStatus as any) || "PENDING",
         isDuplicate: Boolean(rev.isDuplicate),
@@ -670,6 +669,7 @@ export function ReviewDetailDrawer({
                       </label>
                       <input
                         type="date"
+                        max={wibToday()}
                         {...register("entryDate")}
                         className="w-full min-h-[42px] px-3 rounded-xl border border-[#cbd5e1] bg-[#f8fafc] text-xs text-[#0f172a] focus:bg-white focus-utility-ring font-medium"
                       />

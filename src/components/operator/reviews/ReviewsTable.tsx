@@ -165,6 +165,7 @@ export function ReviewsTable({
         day: "2-digit",
         month: "short",
         year: "numeric",
+        timeZone: "Asia/Jakarta",
       }).format(d);
     } catch {
       return String(dateValue);

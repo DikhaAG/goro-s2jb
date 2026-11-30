@@ -37,7 +37,7 @@ export {
   isGhostOrBlankRow,
   MIGRATION_CSV_HEADERS,
   normalizeSpreadsheetRow,
-  parseExcelOrStandardDate,
+  parseSpreadsheetDate,
   serializeReviewsToCsv,
   streamSpreadsheetRows,
 } from "./spreadsheet";
@@ -92,6 +92,11 @@ function getDownloadContentType(fileName: string): string {
   }
   if (ext === ".xls") return "application/vnd.ms-excel";
   return "application/octet-stream";
+}
+
+/** "ULP Telanai Pura", "TELANAIPURA" and "telanai-pura" all name the same ULP. */
+function ulpLookupKey(name: string): string {
+  return name.trim().toUpperCase().replace(/^ULP\s+/, "").replace(/[^A-Z0-9]/g, "");
 }
 
 function resolveBatchRowKeys(row: Pick<RawReviewRow, "evidenceImagePath" | "playstoreReviewerName" | "timestamp" | "ulpName">): string {
@@ -884,23 +889,18 @@ export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
       });
 
       try {
-        const [allUp3s, allUlps, allVersions] = await Promise.all([
-          db.uP3.findMany({ select: { id: true, name: true, code: true } }),
+        const [allUlps, allVersions] = await Promise.all([
           db.uLP.findMany({ select: { id: true, name: true, code: true, up3Id: true } }),
           db.appVersion.findMany({ select: { id: true, version: true } }),
         ]);
 
-        const up3Map = new Map<string, string>();
-        for (const u of allUp3s) {
-          up3Map.set(u.name.toUpperCase(), u.id);
-          up3Map.set(u.code.toUpperCase(), u.id);
-        }
-
+        // A row belongs to the UP3 that owns its ULP, so the report's UP3 filter and its ULP rows always agree.
         const ulpMap = new Map<string, { id: string; up3Id: string }>();
         for (const ulp of allUlps) {
-          ulpMap.set(ulp.name.toUpperCase(), { id: ulp.id, up3Id: ulp.up3Id });
+          ulpMap.set(ulpLookupKey(ulp.name), { id: ulp.id, up3Id: ulp.up3Id });
           ulpMap.set(ulp.code.toUpperCase(), { id: ulp.id, up3Id: ulp.up3Id });
         }
+        const resolveUlp = (name: string) => ulpMap.get(name.trim().toUpperCase()) ?? ulpMap.get(ulpLookupKey(name));
 
         const versionMap = new Map<string, string>();
         for (const v of allVersions) {
@@ -908,8 +908,6 @@ export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
         }
 
         const defaultVersionId = allVersions[0]?.id || "";
-        const defaultUlp = allUlps[0];
-        const defaultUp3 = allUp3s[0];
 
         let totalProcessedRows = existingBatch.processedRows || 0;
         let totalFailedRows = existingBatch.failedRows || 0;
@@ -953,7 +951,27 @@ export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
         };
 
         const onBatchInsert = async (batchRows: RawReviewRow[]) => {
-          const rawImagePaths = batchRows
+          const unknownUnitRows = batchRows.filter((r) => !resolveUlp(r.ulpName));
+          if (unknownUnitRows.length > 0) {
+            totalFailedRows += unknownUnitRows.length;
+            await db.migrationErrorLog
+              .createMany({
+                data: unknownUnitRows.map((row) => ({
+                  batchId: importBatchId,
+                  rowNumber: row.rowNumber,
+                  rawRowData: JSON.stringify({
+                    reviewer: row.playstoreReviewerName,
+                    unit: `${row.up3Name} / ${row.ulpName}`,
+                  }),
+                  errorReason: `ULP "${row.ulpName}" tidak terdaftar di data master unit. Baris dilewati agar tidak tercatat di ULP lain.`,
+                })),
+              })
+              .catch((e) => {
+                console.error("[Batch Migrasi] Failed to log unknown-unit rows:", e);
+              });
+          }
+          const knownRows = batchRows.filter((r) => resolveUlp(r.ulpName));
+          const rawImagePaths = knownRows
             .map((r) => r.evidenceImagePath?.trim())
             .filter((p): p is string => Boolean(p && p !== "legacy/gdrive_import"));
 
@@ -985,7 +1003,7 @@ export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
           const validRows: RawReviewRow[] = [];
           const duplicateRows: RawReviewRow[] = [];
 
-          for (const row of batchRows) {
+          for (const row of knownRows) {
             const dedupKey = resolveBatchRowKeys(row);
             if (seenRowKeys.has(dedupKey)) {
               duplicateRows.push(row);
@@ -1025,25 +1043,14 @@ export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
 
           if (validRows.length > 0) {
             const ratingData = validRows.map((row) => {
-              const ulpEntry =
-                ulpMap.get(row.ulpName.toUpperCase()) ||
-                ulpMap.get(`ULP ${row.ulpName.toUpperCase()}`) || {
-                  id: defaultUlp?.id || "",
-                  up3Id: defaultUp3?.id || "",
-                };
-
-              const up3Id =
-                up3Map.get(row.up3Name.toUpperCase()) ||
-                ulpEntry.up3Id ||
-                defaultUp3?.id ||
-                "";
+              const ulpEntry = resolveUlp(row.ulpName)!;
 
               const appVersionId =
                 versionMap.get(row.versionName.toUpperCase()) || defaultVersionId;
 
               return {
                 timestamp: row.timestamp,
-                up3Id,
+                up3Id: ulpEntry.up3Id,
                 ulpId: ulpEntry.id,
                 playstoreReviewerName: row.playstoreReviewerName,
                 entryDate: row.entryDate,
