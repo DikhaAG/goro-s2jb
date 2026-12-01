@@ -16,14 +16,11 @@ export function OcrProgressBanner({ activeCount, onShowProcessing }: OcrProgress
           <RefreshCw className="w-5 h-5 text-[#006877] animate-spin" />
         </div>
         <div>
-          <div className="text-xs font-bold text-[#0f172a] flex items-center gap-2">
-            <span>Background OCR Worker & Image Proxy Sedang Berjalan</span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-[#006877] text-white">
-              {activeCount} baris dalam pemrosesan
-            </span>
+          <div className="text-xs font-bold text-[#0f172a]">
+            OCR sedang membaca {activeCount.toLocaleString("id-ID")} tangkapan layar
           </div>
           <p className="text-xs text-[#475569] mt-0.5">
-            Citra eviden beresolusi tinggi sedang diunduh dari Google Drive dan diekstraksi teksnya secara asinkron. Halaman otomatis memperbarui progress.
+            Gambar diunduh dari Google Drive lalu dibaca teksnya. Status di tabel diperbarui sendiri, tidak perlu menyegarkan halaman.
           </p>
         </div>
       </div>
@@ -32,7 +29,7 @@ export function OcrProgressBanner({ activeCount, onShowProcessing }: OcrProgress
         onClick={onShowProcessing}
         className="text-xs font-semibold text-[#006877] hover:underline self-start sm:self-auto cursor-pointer"
       >
-        Saring Baris yang Sedang Diproses &rarr;
+        Tampilkan yang sedang diproses
       </button>
     </div>
   );

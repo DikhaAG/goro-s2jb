@@ -2,16 +2,7 @@
 
 import React from "react";
 import { trpc } from "@/lib/trpc";
-import {
-  Sparkles,
-  RefreshCw,
-  Eye,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
-  Layers,
-  Activity,
-} from "lucide-react";
+import { RefreshCw, Eye, CheckCircle2, AlertTriangle, Activity } from "lucide-react";
 
 export function OperatorPipelineStatusBar() {
   const healthQuery = trpc.systemProcesses.getServiceHealthSummary.useQuery(undefined, {
@@ -61,8 +52,8 @@ export function OperatorPipelineStatusBar() {
 
         <div>
           <div className="flex items-center gap-2">
-            <h4 className="text-xs font-bold text-[#0f172a] uppercase tracking-wide">
-              Status Pemrosesan Otomatis &amp; AI Vision
+            <h4 className="text-sm font-bold text-[#0f172a]">
+              Status OCR Eviden
             </h4>
             <span
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${
@@ -78,8 +69,8 @@ export function OperatorPipelineStatusBar() {
                   healthStatus === "DOWN" || isStalled
                     ? "bg-rose-600"
                     : healthStatus === "DEGRADED"
-                    ? "bg-amber-500 animate-pulse"
-                    : "bg-emerald-600 animate-pulse"
+                    ? "bg-amber-500"
+                    : "bg-emerald-600"
                 }`}
               />
               {healthStatus === "DOWN" || isStalled
@@ -91,7 +82,7 @@ export function OperatorPipelineStatusBar() {
           </div>
 
           <p className="text-xs text-[#64748b] mt-0.5">
-            {healthQuery.data?.message || "Layanan AI Vision &amp; validasi latar belakang beroperasi penuh."}
+            {healthQuery.data?.message || "Tangkapan layar baru dibaca otomatis begitu masuk antrean."}
           </p>
         </div>
       </div>
@@ -103,7 +94,7 @@ export function OperatorPipelineStatusBar() {
           <Eye className="w-3.5 h-3.5 text-[#006877]" />
           <span className="text-[#64748b]">Antrean OCR:</span>
           <span className="font-mono font-bold text-[#0f172a]">
-            {totalInQueue > 0 ? `${totalInQueue} ulasan` : "Kosong (Siap)"}
+            {totalInQueue > 0 ? `${totalInQueue} ulasan` : "Kosong"}
           </span>
         </div>
 
@@ -112,7 +103,7 @@ export function OperatorPipelineStatusBar() {
           <Activity className="w-3.5 h-3.5 text-teal-600" />
           <span className="text-[#64748b]">Kecepatan:</span>
           <span className="font-mono font-bold text-[#0f172a]">
-            {throughput > 0 ? `${throughput} baris/mnt` : "Idle"}
+            {`${throughput} baris/mnt`}
           </span>
         </div>
 

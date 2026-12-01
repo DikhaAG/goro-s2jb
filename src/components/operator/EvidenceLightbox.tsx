@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useCloseOnEscape } from "@/hooks/useCloseOnEscape";
 import {
   X,
   ZoomIn,
@@ -74,6 +75,8 @@ export function EvidenceLightbox({
     setImageLoadError(false);
     setReloadKey(0);
   }, [item?.id]);
+
+  useCloseOnEscape(isOpen && !!item, onClose);
 
   if (!isOpen || !item) return null;
 
@@ -358,7 +361,7 @@ export function EvidenceLightbox({
                   }}
                 >
                   <Check className="w-4 h-4" />
-                  <span>Setujui [A]</span>
+                  <span>Setujui</span>
                 </Button>
                 <Button
                   variant="destructive"
@@ -369,7 +372,7 @@ export function EvidenceLightbox({
                   }}
                 >
                   <XCircle className="w-4 h-4" />
-                  <span>Tolak [R]</span>
+                  <span>Tolak</span>
                 </Button>
               </div>
             </div>

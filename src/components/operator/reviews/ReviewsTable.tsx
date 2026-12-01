@@ -36,7 +36,6 @@ import {
   Copy,
   Check,
   Maximize2,
-  Keyboard,
   ExternalLink,
   SlidersHorizontal,
   Columns2,
@@ -355,13 +354,13 @@ export function ReviewsTable({
               role="button"
               tabIndex={0}
               aria-haspopup="dialog"
-              aria-label={`Buka pratinjau citra eviden ${item.playstoreReviewerName} di Lightbox`}
+              aria-label={`Perbesar tangkapan layar eviden ${item.playstoreReviewerName}`}
               onClick={(e) => {
                 e.stopPropagation();
                 table.options.meta?.onOpenLightbox?.(item);
               }}
               className="relative w-11 h-11 bg-[#f8fafc] rounded-xl overflow-hidden border border-[#cbd5e1] group/thumb cursor-zoom-in mx-auto shadow-2xs hover:border-[#00a2b9] hover:shadow-xs transition-all duration-200 block text-left focus-utility-ring"
-              title="Klik atau tekan [Spasi] untuk pratinjau penuh Lightbox"
+              title="Perbesar tangkapan layar"
             >
               {imageUrl ? (
                 <img
@@ -410,7 +409,7 @@ export function ReviewsTable({
                     table.options.meta?.onOpenDetail?.(item);
                   }}
                   className="font-semibold text-[#0f172a] hover:text-[#006877] transition-colors text-left text-xs leading-snug cursor-pointer group-hover/row:text-[#006877] underline decoration-transparent hover:decoration-[#006877]"
-                  title="Klik untuk membuka lembar inspeksi & koreksi detail ulasan"
+                  title="Buka detail ulasan"
                 >
                   {item.playstoreReviewerName}
                 </button>
@@ -498,7 +497,7 @@ export function ReviewsTable({
                         table.options.meta?.onOpenDuplicateSplitView?.(item);
                       }}
                       className="w-full min-h-[34px] px-2.5 py-1.5 bg-white hover:bg-[#ede9fe] text-[#7e22ce] hover:text-[#581c87] border border-[#d8b4fe] rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all shadow-2xs hover:shadow-xs cursor-pointer active:scale-95 focus-utility-ring"
-                      title="Buka tampilan komparasi berdampingan (Split View) ulasan duplikat"
+                      title="Bandingkan dengan ulasan aslinya"
                     >
                       <Columns2 className="w-3.5 h-3.5 text-[#7e22ce]" />
                       <span>Bandingkan (Split View)</span>
@@ -618,16 +617,11 @@ export function ReviewsTable({
                 title={
                   isOcrPending
                     ? "Menunggu OCR selesai memproses data"
-                    : "Setujui ulasan ini [A]"
+                    : "Setujui ulasan ini"
                 }
               >
                 <Check className="w-3.5 h-3.5 text-[#16a34a] stroke-[2.5]" />
                 <span className="text-xs font-semibold">Setujui</span>
-                {isActive && !isOcrPending && (
-                  <span className="text-xs font-mono text-[#15803d] bg-white/80 px-1.5 py-0.5 rounded border border-[#a7f3d0] leading-none">
-                    A
-                  </span>
-                )}
               </button>
 
               {/* Primary Decision: Reject */}
@@ -642,16 +636,11 @@ export function ReviewsTable({
                 title={
                   isOcrPending
                     ? "Menunggu OCR selesai memproses data"
-                    : "Tolak ulasan ini [R]"
+                    : "Tolak ulasan ini"
                 }
               >
                 <XCircle className="w-3.5 h-3.5 text-[#dc2626]" />
                 <span className="text-xs font-semibold">Tolak</span>
-                {isActive && !isOcrPending && (
-                  <span className="text-xs font-mono text-[#dc2626] bg-white/80 px-1.5 py-0.5 rounded border border-[#fecaca] leading-none">
-                    R
-                  </span>
-                )}
               </button>
 
               {/* Duplicate Comparison Split View Quick Button */}
@@ -660,7 +649,7 @@ export function ReviewsTable({
                   type="button"
                   onClick={() => meta?.onOpenDuplicateSplitView?.(item)}
                   className="min-h-[36px] min-w-[36px] h-9 w-9 rounded-xl border border-[#e9d5ff] bg-[#faf5ff] hover:bg-[#ede9fe] text-[#7e22ce] inline-flex items-center justify-center transition-all shadow-2xs hover:border-[#c084fc] hover:text-[#581c87] active:scale-95 cursor-pointer focus-utility-ring"
-                  title="Buka tampilan komparasi berdampingan (Split View) ulasan duplikat"
+                  title="Bandingkan dengan ulasan aslinya"
                   aria-label="Split view perbandingan duplikat"
                 >
                   <Columns2 className="w-4 h-4 text-[#7e22ce]" />
@@ -675,7 +664,7 @@ export function ReviewsTable({
                 aria-haspopup="dialog"
                 onClick={() => meta?.onOpenDetail?.(item)}
                 className="min-h-[36px] min-w-[36px] h-9 w-9 rounded-xl border border-[#cbd5e1] bg-white hover:bg-[#f8fafc] text-[#334155] inline-flex items-center justify-center transition-all shadow-2xs hover:border-[#00a2b9] hover:text-[#006877] active:scale-95 cursor-pointer focus-utility-ring"
-                title="Buka Lembar Inspeksi & Koreksi Ulasan Detail [Double-click]"
+                title="Buka detail ulasan"
                 aria-label="Inspeksi detail ulasan"
               >
                 <Edit2 className="w-3.5 h-3.5 text-[#006877]" />
@@ -687,7 +676,7 @@ export function ReviewsTable({
                 onClick={() => meta?.onRetryOcr?.(item.id)}
                 disabled={isRetrying || item.ocrStatus === "PROCESSING"}
                 className="min-h-[36px] min-w-[36px] h-9 w-9 rounded-xl border border-[#cbd5e1] bg-white hover:bg-[#f8fafc] text-[#334155] inline-flex items-center justify-center transition-all shadow-2xs hover:border-[#00a2b9] hover:text-[#006877] disabled:opacity-40 active:scale-95 cursor-pointer"
-                title="Picu Ulang Antrean OCR"
+                title="Ulangi OCR"
                 aria-label="Picu ulang OCR"
               >
                 <RefreshCw
@@ -703,8 +692,8 @@ export function ReviewsTable({
                 type="button"
                 onClick={() => meta?.onOpenDelete?.(item)}
                 className="min-h-[36px] min-w-[36px] h-9 w-9 rounded-xl border border-[#cbd5e1] bg-white hover:bg-[#fef2f2] text-[#64748b] hover:text-[#dc2626] hover:border-[#fecaca] inline-flex items-center justify-center transition-all shadow-2xs active:scale-95 cursor-pointer"
-                title="Tolak Kuratif / Hapus Entri"
-                aria-label="Hapus atau tolak kuratif ulasan"
+                title="Hapus atau tolak ulasan"
+                aria-label="Hapus atau tolak ulasan"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -770,83 +759,9 @@ export function ReviewsTable({
 
   return (
     <div className="bg-white rounded-2xl border border-[#e2e8f0] shadow-xs overflow-hidden flex flex-col">
-      {/* Tactical Hotkey Ribbon & Column Customization */}
-      <div className="px-4 py-2.5 bg-[#f8fafc] border-b border-[#e2e8f0] flex flex-wrap items-center justify-between gap-3 text-xs text-[#64748b]">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex items-center gap-1.5 font-semibold text-[#0f172a] bg-white px-2 py-1 rounded-lg border border-[#e2e8f0] shadow-2xs">
-            <Keyboard className="w-3.5 h-3.5 text-[#006877]" />
-            <span className="text-xs">Hotkey:</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1 text-[#334155]">
-              <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#cbd5e1] font-mono font-semibold text-xs shadow-2xs">
-                A
-              </kbd>
-              <span>Setujui</span>
-            </span>
-            <span className="text-[#cbd5e1]" aria-hidden>•</span>
-            <span className="inline-flex items-center gap-1 text-[#334155]">
-              <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#cbd5e1] font-mono font-semibold text-xs shadow-2xs">
-                R
-              </kbd>
-              <span>Tolak</span>
-            </span>
-            <span className="text-[#cbd5e1]" aria-hidden>•</span>
-            <span className="inline-flex items-center gap-1 text-[#334155]">
-              <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#cbd5e1] font-mono font-semibold text-xs shadow-2xs">
-                J
-              </kbd>
-              <span>/</span>
-              <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#cbd5e1] font-mono font-semibold text-xs shadow-2xs">
-                ↓
-              </kbd>
-              <span>Berikut</span>
-            </span>
-            <span className="text-[#cbd5e1]" aria-hidden>•</span>
-            <span className="inline-flex items-center gap-1 text-[#334155]">
-              <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#cbd5e1] font-mono font-semibold text-xs shadow-2xs">
-                K
-              </kbd>
-              <span>/</span>
-              <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#cbd5e1] font-mono font-semibold text-xs shadow-2xs">
-                ↑
-              </kbd>
-              <span>Sebelum</span>
-            </span>
-            <span className="text-[#cbd5e1]" aria-hidden>•</span>
-            <span className="inline-flex items-center gap-1 text-[#334155]">
-              <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#cbd5e1] font-mono font-semibold text-xs shadow-2xs">
-                Spasi
-              </kbd>
-              <span>Lightbox</span>
-            </span>
-            <span className="text-[#cbd5e1]" aria-hidden>•</span>
-            <span className="inline-flex items-center gap-1 text-[#334155]">
-              <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#cbd5e1] font-mono font-semibold text-xs shadow-2xs">
-                Esc
-              </kbd>
-              <span>Tutup</span>
-            </span>
-            <span className="text-[#cbd5e1]" aria-hidden>•</span>
-            <span className="inline-flex items-center gap-1 text-[#006877] font-medium">
-              <span className="bg-[#e0f2fe] px-1.5 py-0.5 rounded text-xs font-mono">Double-Click</span>
-              <span>Buka Detail</span>
-            </span>
-          </div>
-        </div>
-
+      {/* Column Customization */}
+      <div className="px-4 py-2.5 bg-[#f8fafc] border-b border-[#e2e8f0] flex items-center justify-end gap-3 text-xs text-[#64748b]">
         <div className="flex items-center gap-2">
-          {activeId && (
-            <div className="inline-flex items-center gap-1.5 text-xs text-[#006877] font-semibold bg-[#e7eeff] px-2.5 py-1 rounded-full border border-[#cfdaf2]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#00a2b9]" />
-              <span>Fokus Baris:</span>
-              <span className="font-mono font-bold text-[#0f172a] truncate max-w-[140px]">
-                {items.find((i) => i.id === activeId)?.playstoreReviewerName || "-"}
-              </span>
-            </div>
-          )}
-
           {/* TanStack Column Visibility Control */}
           <div className="relative">
             <button

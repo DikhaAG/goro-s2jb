@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useCloseOnEscape } from "@/hooks/useCloseOnEscape";
 import { X, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +37,8 @@ export function RejectReasonDialog({
       setCustomReason("");
     }
   }, [isOpen]);
+
+  useCloseOnEscape(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -122,7 +125,7 @@ export function RejectReasonDialog({
               onClick={onClose}
               className="flex-1 h-9 text-xs"
             >
-              Batal [Esc]
+              Batal
             </Button>
             <Button
               type="submit"

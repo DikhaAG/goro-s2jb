@@ -161,10 +161,10 @@ export function ReviewsFilterBar({
           className="bg-[#f8fafc] border border-[#cbd5e1] text-[#0f172a] text-xs rounded-xl px-3 py-2 min-h-[38px] focus-utility-ring font-medium"
         >
           <option value="ALL">Semua Status Validasi</option>
-          <option value="NEEDS_REVIEW">Perlu Triase / Zona Kuning (NEEDS_REVIEW)</option>
-          <option value="PENDING">Menunggu Verifikasi (PENDING)</option>
-          <option value="APPROVED">Lolos Validasi (APPROVED)</option>
-          <option value="REJECTED">Ditolak (REJECTED)</option>
+          <option value="NEEDS_REVIEW">Perlu Triase</option>
+          <option value="PENDING">Menunggu Verifikasi</option>
+          <option value="APPROVED">Lolos Validasi</option>
+          <option value="REJECTED">Ditolak</option>
         </select>
 
         {/* 2. Status Pemrosesan OCR */}
@@ -174,11 +174,11 @@ export function ReviewsFilterBar({
           className="bg-[#f8fafc] border border-[#cbd5e1] text-[#0f172a] text-xs rounded-xl px-3 py-2 min-h-[38px] focus-utility-ring font-medium"
         >
           <option value="ALL">Semua Status OCR</option>
-          <option value="COMPLETED">Selesai (COMPLETED)</option>
-          <option value="PROCESSING">Sedang Diproses (PROCESSING)</option>
+          <option value="COMPLETED">OCR Selesai</option>
+          <option value="PROCESSING">Sedang Diproses</option>
           <option value="DOWNLOADING">Mengunduh Eviden</option>
-          <option value="QUEUED">Dalam Antrean (QUEUED)</option>
-          <option value="FAILED">Gagal Ekstraksi (FAILED)</option>
+          <option value="QUEUED">Dalam Antrean</option>
+          <option value="FAILED">OCR Gagal</option>
         </select>
 
         {/* 3. Zona Validasi Konfiden */}

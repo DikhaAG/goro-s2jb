@@ -48,7 +48,6 @@ export function ReviewsKpiRibbon({
     {
       id: "all",
       label: "Total Ulasan",
-      sublabel: "seluruh data",
       count: kpi?.total ?? 0,
       icon: Database,
       bgClass: "bg-[#f8fafc] border-[#e2e8f0]",
@@ -69,7 +68,6 @@ export function ReviewsKpiRibbon({
     {
       id: "approved",
       label: "Lolos Validasi",
-      sublabel: "disetujui sah",
       count: kpi?.approved ?? 0,
       icon: CheckCircle2,
       bgClass: "bg-[#ecfdf5] border-[#a7f3d0]",
@@ -86,7 +84,6 @@ export function ReviewsKpiRibbon({
     {
       id: "rejected",
       label: "Ditolak / Batal",
-      sublabel: "tidak valid",
       count: kpi?.rejected ?? 0,
       icon: XCircle,
       bgClass: "bg-[#fef2f2] border-[#fecaca]",
@@ -103,7 +100,6 @@ export function ReviewsKpiRibbon({
     {
       id: "needsReview",
       label: "Perlu Triase",
-      sublabel: "zona kuning",
       count: kpi?.needsReview ?? 0,
       icon: AlertCircle,
       bgClass: "bg-[#fefce8] border-[#fde047]",
@@ -120,7 +116,6 @@ export function ReviewsKpiRibbon({
     {
       id: "pending",
       label: "Menunggu Verifikasi",
-      sublabel: "antrean awal",
       count: kpi?.pending ?? 0,
       icon: Clock,
       bgClass: "bg-[#fff7ed] border-[#fed7aa]",
@@ -137,7 +132,6 @@ export function ReviewsKpiRibbon({
     {
       id: "activeOcr",
       label: "Antrean OCR",
-      sublabel: "asinkron worker",
       count: kpi?.activeOcr ?? 0,
       icon: Activity,
       bgClass: "bg-[#f0f9ff] border-[#bae6fd]",
@@ -153,7 +147,6 @@ export function ReviewsKpiRibbon({
     {
       id: "duplicates",
       label: "Terindikasi Duplikat",
-      sublabel: "pHash identik",
       count: kpi?.duplicates ?? 0,
       icon: Copy,
       bgClass: "bg-[#faf5ff] border-[#e9d5ff]",
@@ -184,15 +177,10 @@ export function ReviewsKpiRibbon({
                 ? "ring-2 ring-[#00a2b9] shadow-sm scale-[1.01]"
                 : "hover:shadow-sm hover:scale-[1.01]"
             )}
-            title={`Klik untuk filter: ${card.label}`}
+            title={`Saring: ${card.label}`}
           >
             <div className="min-w-0 pr-2">
-              <span
-                className={cn(
-                  "text-xs font-semibold uppercase tracking-wider block truncate",
-                  card.textTitleClass
-                )}
-              >
+              <span className={cn("text-xs font-semibold block truncate", card.textTitleClass)}>
                 {card.label}
               </span>
               <div className="flex items-baseline gap-1.5 mt-1">
@@ -209,9 +197,6 @@ export function ReviewsKpiRibbon({
                   </span>
                 )}
               </div>
-              <span className="text-[10px] text-[#475569] block mt-0.5 truncate">
-                {card.sublabel}
-              </span>
             </div>
 
             <div

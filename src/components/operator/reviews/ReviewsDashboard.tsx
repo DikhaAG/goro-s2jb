@@ -21,7 +21,6 @@ import { RejectReasonDialog } from "@/components/operator/RejectReasonDialog";
 import { OperatorPipelineStatusBar } from "./OperatorPipelineStatusBar";
 import { ReviewsHeader } from "./ReviewsHeader";
 import { OcrProgressBanner } from "./OcrProgressBanner";
-import { useTriageHotkeys } from "@/hooks/useTriageHotkeys";
 import { forRole } from "@/lib/routeAuthorization";
 import { SessionUser } from "@/types";
 import {
@@ -134,16 +133,6 @@ export function ReviewsDashboard({ initialSession }: ReviewsDashboardProps = {})
     if (neighbor) setActiveId(neighbor.id);
   };
 
-  const isDialogOpen =
-    !!rejectDialogItem ||
-    !!duplicateSplitViewItem ||
-    !!drawerReviewId ||
-    !!reviewToDelete ||
-    isBulkDeleteModalOpen ||
-    isPurgeAllModalOpen ||
-    isBulkReassignModalOpen;
-  const isOverlayOpen = isDialogOpen || !!lightboxItem;
-
   // Mutations
   const utils = trpc.useUtils();
   const refreshReviews = () => utils.reviews.invalidate();
@@ -196,12 +185,12 @@ export function ReviewsDashboard({ initialSession }: ReviewsDashboardProps = {})
       toast.success(
         res.mode === "PERMANENT"
           ? "Ulasan berhasil dihapus secara permanen dari basis data."
-          : "Ulasan berhasil ditandai REJECTED (kuratif)."
+          : "Ulasan ditandai ditolak. Datanya tetap tersimpan."
       );
       setReviewToDelete(null);
       return refreshReviews();
     },
-    onError: toastError("Gagal melakukan tindakan kuratif."),
+    onError: toastError("Ulasan gagal dihapus atau ditolak."),
   });
 
   const bulkDeleteMutation = trpc.reviews.bulkDelete.useMutation({
@@ -209,13 +198,13 @@ export function ReviewsDashboard({ initialSession }: ReviewsDashboardProps = {})
       toast.success(
         res.mode === "PERMANENT"
           ? `${res.count} baris ulasan berhasil dihapus secara permanen.`
-          : `${res.count} baris ulasan berhasil ditandai REJECTED (kuratif massal).`
+          : `${res.count} ulasan ditandai ditolak. Datanya tetap tersimpan.`
       );
       setIsBulkDeleteModalOpen(false);
       setSelectedIds([]);
       return refreshReviews();
     },
-    onError: toastError("Gagal melakukan tindakan kuratif massal."),
+    onError: toastError("Ulasan terpilih gagal dihapus atau ditolak."),
   });
 
   const deleteAllMutation = trpc.reviews.deleteAll.useMutation({
@@ -276,34 +265,6 @@ export function ReviewsDashboard({ initialSession }: ReviewsDashboardProps = {})
     setRejectDialogItem(null);
     submitDecision(rejectDialogItem, "REJECTED", reason);
   };
-
-  // Keyboard Navigation Hotkeys
-  useTriageHotkeys(
-    {
-      onApprove: () => {
-        if (activeId && !isOverlayOpen) handleApprove(activeId);
-      },
-      onReject: () => {
-        if (activeItem && !isOverlayOpen) setRejectDialogItem(activeItem);
-      },
-      onNext: () => {
-        if (!isOverlayOpen) activateNeighbor(activeId, 1);
-      },
-      onPrevious: () => {
-        if (!isOverlayOpen) activateNeighbor(activeId, -1);
-      },
-      onToggleLightbox: () => {
-        if (isDialogOpen) return;
-        setLightboxItem(lightboxItem ? null : activeItem);
-      },
-      onCloseModal: () => {
-        setLightboxItem(null);
-        setRejectDialogItem(null);
-        setDuplicateSplitViewItem(null);
-      },
-    },
-    { isModalOpen: !!lightboxItem || !!rejectDialogItem || !!duplicateSplitViewItem }
-  );
 
   // Filter Handlers
   const handleFilterChange = (updates: Partial<FilterState>) => {
@@ -433,8 +394,6 @@ export function ReviewsDashboard({ initialSession }: ReviewsDashboardProps = {})
   return (
     <div className="flex-1 w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-4">
       <ReviewsHeader
-        operatorName={currentSession?.name}
-        userRole={userRole}
         canCreateEntry={forRole(currentSession?.role).canVisit("/intake")}
         isRefreshing={isListFetching}
         onRefresh={() => refetchList()}

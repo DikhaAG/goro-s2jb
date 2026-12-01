@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Image from "next/image";
 import { trpc } from "@/lib/trpc";
+import { useCloseOnEscape } from "@/hooks/useCloseOnEscape";
 import { cn } from "@/lib/utils";
 import {
   X,
@@ -173,36 +174,8 @@ export function DuplicateSplitViewModal({
     return () => clearInterval(interval);
   }, [isBlinking, activeTab, imageCompareMode]);
 
-  // Keyboard hotkeys for power verifier
-  useEffect(() => {
-    if (!isOpen || lightboxItem) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-        return;
-      }
-
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      } else if (e.key === "a" || e.key === "A") {
-        e.preventDefault();
-        handleResolveAndApprove();
-      } else if (e.key === "r" || e.key === "R") {
-        e.preventDefault();
-        handleConfirmReject();
-      } else if (e.key === "1") {
-        e.preventDefault();
-        setActiveTab("overview");
-      } else if (e.key === "2") {
-        e.preventDefault();
-        setActiveTab("image-diff");
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, lightboxItem, duplicateReview, duplicateOfId]);
+  // The evidence lightbox handles Escape itself while it is open on top of this modal.
+  useCloseOnEscape(isOpen && !lightboxItem, onClose);
 
   // Derived original review record with fallback to normalized summary from table item
   const originalReview = useMemo(
@@ -445,7 +418,7 @@ export function DuplicateSplitViewModal({
                     ? "bg-white text-[#0f172a] shadow-2xs"
                     : "text-[#64748b] hover:text-[#0f172a]"
                 )}
-                title="Buka perbandingan data ulasan & metadata [1]"
+                title="Bandingkan data kedua ulasan"
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>Data & Metadata</span>
@@ -460,7 +433,7 @@ export function DuplicateSplitViewModal({
                     ? "bg-white text-[#7e22ce] shadow-2xs"
                     : "text-[#64748b] hover:text-[#7e22ce]"
                 )}
-                title="Buka studio perbandingan visual gambar [2]"
+                title="Bandingkan tangkapan layar kedua ulasan"
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>Perbandingan Gambar</span>
@@ -474,7 +447,7 @@ export function DuplicateSplitViewModal({
               type="button"
               onClick={onClose}
               className="min-h-[36px] min-w-[36px] h-9 w-9 rounded-xl border border-[#cbd5e1] bg-white hover:bg-[#f1f5f9] text-[#64748b] hover:text-[#0f172a] flex items-center justify-center transition-colors cursor-pointer focus-utility-ring shadow-2xs shrink-0"
-              title="Tutup dialog komparasi [Esc]"
+              title="Tutup"
               aria-label="Tutup"
             >
               <X className="w-4 h-4" />
@@ -1590,7 +1563,7 @@ export function DuplicateSplitViewModal({
               disabled={isSubmittingAction}
               onClick={handleResolveAndApprove}
               className="min-h-[38px] h-9.5 px-3.5 rounded-xl text-xs font-bold bg-[#ecfdf5] hover:bg-[#dcfce7] text-[#15803d] border border-[#a7f3d0] transition-all inline-flex items-center gap-1.5 focus-utility-ring cursor-pointer shadow-2xs disabled:opacity-50 active:scale-95"
-              title="Lepas status duplikasi dan tetapkan sebagai ulasan valid [A]"
+              title="Lepas tanda duplikat dan setujui ulasan ini"
             >
               <CheckCircle2 className="w-3.5 h-3.5 text-[#16a34a]" />
               <span>Bukan Duplikat (Setujui)</span>
@@ -1605,7 +1578,7 @@ export function DuplicateSplitViewModal({
               disabled={isSubmittingAction}
               onClick={handleConfirmReject}
               className="min-h-[38px] h-9.5 px-3.5 rounded-xl text-xs font-bold bg-[#dc2626] hover:bg-[#b91c1c] text-white transition-all inline-flex items-center gap-1.5 focus-utility-ring cursor-pointer shadow-xs disabled:opacity-50 active:scale-95"
-              title="Konfirmasi eviden duplikat dan tolak ulasan ini [R]"
+              title="Tandai sebagai duplikat dan tolak ulasan ini"
             >
               <XCircle className="w-3.5 h-3.5 text-white" />
               <span>Tolak Sebagai Duplikat</span>

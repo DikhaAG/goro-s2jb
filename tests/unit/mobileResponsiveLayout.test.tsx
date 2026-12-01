@@ -114,7 +114,7 @@ describe("Mobile responsive & layout regression guards", () => {
       </NuqsTestingAdapter>
     );
 
-    expect(html).toContain("Pusat Triase &amp; Kelola Data Ulasan");
+    expect(html).toContain("Triase &amp; Data Ulasan");
     expect(html).toContain("2xl:flex-row");
     expect(html).toContain("flex-wrap");
     // Export CSV label should remain visible on mobile rather than icon-only

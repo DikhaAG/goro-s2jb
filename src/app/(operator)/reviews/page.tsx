@@ -4,9 +4,9 @@ import { ReviewsDashboard } from "@/components/operator/reviews/ReviewsDashboard
 import { getServerSession } from "@/lib/server-auth";
 
 export const metadata = {
-  title: "Pusat Manajemen & Pengelolaan Data Ulasan | GORO S2JB 2026",
+  title: "Triase & Data Ulasan | GORO S2JB 2026",
   description:
-    "Antarmuka komando penelusuran, inspeksi, koreksi data hasil migrasi Google Form, dan kontrol kuratif operator UID S2JB",
+    "Telusuri, setujui, tolak, dan perbaiki ulasan eviden rating PLN Mobile, termasuk hasil migrasi Google Form.",
 };
 
 export default async function OperatorReviewsPage() {

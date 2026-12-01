@@ -70,7 +70,7 @@ export function BulkActionBar({
             onClick={onBulkRetryOcr}
             disabled={isProcessing}
             className="min-h-[38px] h-9 px-3 rounded-xl bg-[#1e293b] hover:bg-[#334155] text-slate-200 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer focus-utility-ring"
-            title="Picu ulang OCR untuk ulasan terpilih"
+            title="Ulangi OCR untuk ulasan terpilih"
           >
             <RefreshCw
               className={cn(
@@ -123,7 +123,7 @@ export function BulkActionBar({
             onClick={onBulkDelete}
             disabled={isProcessing}
             className="min-h-[38px] h-9 px-3 rounded-xl bg-red-950/80 hover:bg-red-900 border border-red-700/60 text-red-200 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer focus-utility-ring"
-            title="Hapus / tindakan kuratif untuk ulasan terpilih"
+            title="Hapus atau tolak ulasan terpilih"
           >
             <Trash2 className="w-3.5 h-3.5 text-red-400" />
             <span className="hidden sm:inline">Hapus</span>

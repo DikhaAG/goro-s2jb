@@ -281,7 +281,7 @@ export function ReviewDetailDrawer({
             type="button"
             onClick={onClose}
             className="min-h-[36px] min-w-[36px] h-9 w-9 rounded-xl border border-[#cbd5e1] bg-white hover:bg-[#f8fafc] text-[#64748b] flex items-center justify-center transition-colors cursor-pointer focus-utility-ring shadow-xs shrink-0"
-            title="Tutup lembar inspeksi [Esc]"
+            title="Tutup"
           >
             <X className="w-4 h-4" />
           </button>
@@ -300,7 +300,7 @@ export function ReviewDetailDrawer({
                 </span>
                 {hasConfirmedDuplicate(review) && (
                   <span className="text-[10px] font-extrabold text-white bg-[#7e22ce] px-2 py-0.5 rounded-md shadow-sm">
-                    DUP (pHash)
+                    Duplikat
                   </span>
                 )}
               </div>
@@ -351,7 +351,7 @@ export function ReviewDetailDrawer({
                   type="button"
                   onClick={() => setIsLightboxOpen(true)}
                   className="p-1.5 text-white/80 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
-                  title="Buka Layar Penuh (Lightbox)"
+                  title="Lihat layar penuh"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                 </button>
@@ -395,7 +395,7 @@ export function ReviewDetailDrawer({
                   onClick={() => setIsLightboxOpen(true)}
                   className="text-[#38bdf8] hover:underline flex items-center gap-1 font-medium cursor-pointer"
                 >
-                  <span>Buka Lightbox Penuh</span>
+                  <span>Lihat Layar Penuh</span>
                   <ExternalLink className="w-3 h-3" />
                 </button>
               </div>
@@ -407,13 +407,10 @@ export function ReviewDetailDrawer({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Copy className="w-4 h-4 text-[#7e22ce]" />
-                    <span className="text-xs font-bold text-[#581c87] uppercase tracking-wider">
+                    <span className="text-xs font-bold text-[#581c87]">
                       Terindikasi Duplikasi Visual
                     </span>
                   </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#7e22ce] text-white">
-                    Duplikat pHash
-                  </span>
                 </div>
 
                 {(review as any)?.duplicateOf ? (
@@ -720,7 +717,7 @@ export function ReviewDetailDrawer({
                         Tandai Sebagai Duplikat Visual
                       </span>
                       <span className="text-[11px] text-[#7e22ce]/80 block mt-0.5 leading-relaxed">
-                        Indikasikan bahwa tangkapan layar ulasan ini identik dengan ulasan lain di sistem (anti-fraud pHash).
+                        Tangkapan layar ini sama dengan milik ulasan lain yang sudah ada.
                       </span>
                     </div>
                   </label>
@@ -746,7 +743,7 @@ export function ReviewDetailDrawer({
                     <textarea
                       rows={2}
                       {...register("reviewRemarks")}
-                      placeholder="Alasan perubahan atau catatan kuratif operator..."
+                      placeholder="Alasan perubahan, misalnya unit dipindah karena salah pilih"
                       className="w-full p-3 rounded-xl border border-[#cbd5e1] bg-[#f8fafc] text-xs text-[#0f172a] focus:bg-white focus-utility-ring font-medium"
                     />
                   </div>
@@ -757,11 +754,11 @@ export function ReviewDetailDrawer({
                   <div className="text-xs text-[#64748b]">
                     {isDirty ? (
                       <span className="inline-flex items-center gap-1.5 text-[#b45309] font-medium">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#f97316] animate-pulse" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#f97316]" />
                         <span>Perubahan belum disimpan</span>
                       </span>
                     ) : (
-                      <span className="text-[#64748b]">Data sinkron</span>
+                      <span className="text-[#64748b]">Semua perubahan tersimpan</span>
                     )}
                   </div>
 
