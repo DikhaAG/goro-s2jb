@@ -1,16 +1,16 @@
 "use client";
 
-import React from "react";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { OcrStatusFilter, ValidationStatusFilter } from "./reviewsSearchParams";
 import {
-  Database,
   CheckCircle2,
   XCircle,
   AlertCircle,
   Activity,
   Copy,
   Clock,
+  Layers,
 } from "lucide-react";
 
 export interface ReviewsKpiData {
@@ -36,6 +36,107 @@ interface ReviewsKpiRibbonProps {
   }) => void;
 }
 
+interface Tone {
+  glyph: string;
+  activeSurface: string;
+  activeCount: string;
+  bar: string;
+}
+
+const TONES = {
+  neutral: {
+    glyph: "text-[#475569]",
+    activeSurface: "bg-[#f1f5f9] ring-[#cbd5e1]",
+    activeCount: "text-[#0f172a]",
+    bar: "",
+  },
+  approved: {
+    glyph: "text-[#16a34a]",
+    activeSurface: "bg-[#f0fdf4] ring-[#86efac]",
+    activeCount: "text-[#15803d]",
+    bar: "bg-[#16a34a]",
+  },
+  needsReview: {
+    glyph: "text-[#ca8a04]",
+    activeSurface: "bg-[#fefce8] ring-[#fde047]",
+    activeCount: "text-[#854d0e]",
+    bar: "bg-[#eab308]",
+  },
+  pending: {
+    glyph: "text-[#64748b]",
+    activeSurface: "bg-[#f1f5f9] ring-[#cbd5e1]",
+    activeCount: "text-[#334155]",
+    bar: "bg-[#94a3b8]",
+  },
+  rejected: {
+    glyph: "text-[#dc2626]",
+    activeSurface: "bg-[#fef2f2] ring-[#fca5a5]",
+    activeCount: "text-[#b91c1c]",
+    bar: "bg-[#dc2626]",
+  },
+  flag: {
+    glyph: "text-[#006877]",
+    activeSurface: "bg-[#ecfeff] ring-[#00a2b9]",
+    activeCount: "text-[#004e5a]",
+    bar: "",
+  },
+} satisfies Record<string, Tone>;
+
+interface MetricOption {
+  id: string;
+  label: string;
+  count: number;
+  icon: LucideIcon;
+  tone: Tone;
+  isActive: boolean;
+  onClick: () => void;
+  className?: string;
+}
+
+function MetricButton({
+  option,
+  isLoading,
+}: {
+  option: MetricOption;
+  isLoading: boolean;
+}) {
+  const Icon = option.icon;
+  return (
+    <button
+      type="button"
+      onClick={option.onClick}
+      aria-pressed={option.isActive}
+      className={cn(
+        "flex min-h-[64px] min-w-0 flex-col justify-center gap-1 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 cursor-pointer focus-utility-ring",
+        option.isActive
+          ? cn("ring-1 ring-inset", option.tone.activeSurface)
+          : "hover:bg-[#f8fafc]",
+        option.className
+      )}
+    >
+      {isLoading ? (
+        <span className="block h-6 w-12 rounded-md bg-[#f1f5f9] animate-pulse" />
+      ) : (
+        <span
+          className={cn(
+            "text-xl font-semibold leading-6 tabular-nums",
+            option.isActive ? option.tone.activeCount : "text-[#0f172a]"
+          )}
+        >
+          {option.count.toLocaleString("id-ID")}
+        </span>
+      )}
+      <span className="flex items-start gap-1.5 text-xs font-medium leading-4 text-[#475569]">
+        <Icon
+          aria-hidden="true"
+          className={cn("mt-px h-3.5 w-3.5 shrink-0", option.tone.glyph)}
+        />
+        <span className="min-w-0">{option.label}</span>
+      </span>
+    </button>
+  );
+}
+
 export function ReviewsKpiRibbon({
   kpi,
   isLoading = false,
@@ -44,100 +145,75 @@ export function ReviewsKpiRibbon({
   selectedDuplicateOnly,
   onSelectQuickFilter,
 }: ReviewsKpiRibbonProps) {
-  const cards = [
+  const approved = kpi?.approved ?? 0;
+  const rejected = kpi?.rejected ?? 0;
+  const pending = kpi?.pending ?? 0;
+  const needsReview = kpi?.needsReview ?? 0;
+  // The server counts each status with the active status filter overridden,
+  // so this sum stays stable while kpi.total shrinks to the selected status.
+  const statusTotal = approved + rejected + pending + needsReview;
+
+  const toggleStatus = (status: Exclude<ValidationStatusFilter, "ALL">) =>
+    onSelectQuickFilter({
+      validationStatus: selectedValidationStatus === status ? "ALL" : status,
+    });
+
+  const statusOptions: MetricOption[] = [
     {
       id: "all",
-      label: "Total Ulasan",
-      count: kpi?.total ?? 0,
-      icon: Database,
-      bgClass: "bg-[#f8fafc] border-[#e2e8f0]",
-      textTitleClass: "text-[#475569]",
-      textCountClass: "text-[#0f172a]",
-      iconBoxClass: "bg-white border-[#e2e8f0] text-[#006877]",
-      isActive:
-        (!selectedValidationStatus || selectedValidationStatus === "ALL") &&
-        (!selectedOcrStatus || selectedOcrStatus === "ALL") &&
-        !selectedDuplicateOnly,
-      onClick: () =>
-        onSelectQuickFilter({
-          validationStatus: "ALL",
-          ocrStatus: "ALL",
-          isDuplicate: undefined,
-        }),
-    },
-    {
-      id: "approved",
-      label: "Lolos Validasi",
-      count: kpi?.approved ?? 0,
-      icon: CheckCircle2,
-      bgClass: "bg-[#ecfdf5] border-[#a7f3d0]",
-      textTitleClass: "text-[#15803d]",
-      textCountClass: "text-[#166534]",
-      iconBoxClass: "bg-white border-[#a7f3d0] text-[#16a34a]",
-      isActive: selectedValidationStatus === "APPROVED",
-      onClick: () =>
-        onSelectQuickFilter({
-          validationStatus:
-            selectedValidationStatus === "APPROVED" ? "ALL" : "APPROVED",
-        }),
-    },
-    {
-      id: "rejected",
-      label: "Ditolak / Batal",
-      count: kpi?.rejected ?? 0,
-      icon: XCircle,
-      bgClass: "bg-[#fef2f2] border-[#fecaca]",
-      textTitleClass: "text-[#b91c1c]",
-      textCountClass: "text-[#991b1b]",
-      iconBoxClass: "bg-white border-[#fecaca] text-[#dc2626]",
-      isActive: selectedValidationStatus === "REJECTED",
-      onClick: () =>
-        onSelectQuickFilter({
-          validationStatus:
-            selectedValidationStatus === "REJECTED" ? "ALL" : "REJECTED",
-        }),
+      label: "Semua Ulasan",
+      count: statusTotal,
+      icon: Layers,
+      tone: TONES.neutral,
+      isActive: !selectedValidationStatus || selectedValidationStatus === "ALL",
+      onClick: () => onSelectQuickFilter({ validationStatus: "ALL" }),
+      className: "col-span-2 @2xl:col-span-1",
     },
     {
       id: "needsReview",
       label: "Perlu Triase",
-      count: kpi?.needsReview ?? 0,
+      count: needsReview,
       icon: AlertCircle,
-      bgClass: "bg-[#fefce8] border-[#fde047]",
-      textTitleClass: "text-[#a16207]",
-      textCountClass: "text-[#854d0e]",
-      iconBoxClass: "bg-white border-[#fde047] text-[#ca8a04]",
+      tone: TONES.needsReview,
       isActive: selectedValidationStatus === "NEEDS_REVIEW",
-      onClick: () =>
-        onSelectQuickFilter({
-          validationStatus:
-            selectedValidationStatus === "NEEDS_REVIEW" ? "ALL" : "NEEDS_REVIEW",
-        }),
+      onClick: () => toggleStatus("NEEDS_REVIEW"),
     },
     {
       id: "pending",
       label: "Menunggu Verifikasi",
-      count: kpi?.pending ?? 0,
+      count: pending,
       icon: Clock,
-      bgClass: "bg-[#fff7ed] border-[#fed7aa]",
-      textTitleClass: "text-[#b45309]",
-      textCountClass: "text-[#9a3412]",
-      iconBoxClass: "bg-white border-[#fed7aa] text-[#b45309]",
+      tone: TONES.pending,
       isActive: selectedValidationStatus === "PENDING",
-      onClick: () =>
-        onSelectQuickFilter({
-          validationStatus:
-            selectedValidationStatus === "PENDING" ? "ALL" : "PENDING",
-        }),
+      onClick: () => toggleStatus("PENDING"),
     },
+    {
+      id: "approved",
+      label: "Lolos Validasi",
+      count: approved,
+      icon: CheckCircle2,
+      tone: TONES.approved,
+      isActive: selectedValidationStatus === "APPROVED",
+      onClick: () => toggleStatus("APPROVED"),
+    },
+    {
+      id: "rejected",
+      label: "Ditolak / Batal",
+      count: rejected,
+      icon: XCircle,
+      tone: TONES.rejected,
+      isActive: selectedValidationStatus === "REJECTED",
+      onClick: () => toggleStatus("REJECTED"),
+    },
+  ];
+
+  const flagOptions: MetricOption[] = [
     {
       id: "activeOcr",
       label: "Antrean OCR",
       count: kpi?.activeOcr ?? 0,
       icon: Activity,
-      bgClass: "bg-[#f0f9ff] border-[#bae6fd]",
-      textTitleClass: "text-[#0369a1]",
-      textCountClass: "text-[#075985]",
-      iconBoxClass: "bg-white border-[#bae6fd] text-[#0284c7]",
+      tone: TONES.flag,
       isActive: selectedOcrStatus === "PROCESSING",
       onClick: () =>
         onSelectQuickFilter({
@@ -149,67 +225,71 @@ export function ReviewsKpiRibbon({
       label: "Terindikasi Duplikat",
       count: kpi?.duplicates ?? 0,
       icon: Copy,
-      bgClass: "bg-[#faf5ff] border-[#e9d5ff]",
-      textTitleClass: "text-[#7e22ce]",
-      textCountClass: "text-[#6b21a8]",
-      iconBoxClass: "bg-white border-[#e9d5ff] text-[#9333ea]",
+      tone: TONES.flag,
       isActive: !!selectedDuplicateOnly,
-      onClick: () =>
-        onSelectQuickFilter({
-          isDuplicate: !selectedDuplicateOnly,
-        }),
+      onClick: () => onSelectQuickFilter({ isDuplicate: !selectedDuplicateOnly }),
     },
   ];
 
-  return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-      {cards.map((card) => {
-        const Icon = card.icon;
-        return (
-          <button
-            key={card.id}
-            type="button"
-            onClick={card.onClick}
-            className={cn(
-              "group relative flex items-center justify-between p-4 rounded-2xl border text-left transition-all duration-150 cursor-pointer shadow-xs focus-utility-ring",
-              card.bgClass,
-              card.isActive
-                ? "ring-2 ring-[#00a2b9] shadow-sm scale-[1.01]"
-                : "hover:shadow-sm hover:scale-[1.01]"
-            )}
-            title={`Saring: ${card.label}`}
-          >
-            <div className="min-w-0 pr-2">
-              <span className={cn("text-xs font-semibold block truncate", card.textTitleClass)}>
-                {card.label}
-              </span>
-              <div className="flex items-baseline gap-1.5 mt-1">
-                {isLoading ? (
-                  <div className="h-7 w-14 bg-white/70 animate-pulse rounded-md" />
-                ) : (
-                  <span
-                    className={cn(
-                      "text-2xl font-bold font-mono tracking-tight",
-                      card.textCountClass
-                    )}
-                  >
-                    {card.count.toLocaleString("id-ID")}
-                  </span>
-                )}
-              </div>
-            </div>
+  const barSegments = statusOptions.filter(
+    (option) => option.id !== "all" && option.count > 0
+  );
+  const barSummary = barSegments
+    .map(
+      (option) =>
+        `${option.label} ${Math.round((option.count / statusTotal) * 100)}%`
+    )
+    .join(", ");
 
+  return (
+    <section aria-label="Ringkasan ulasan" className="@container">
+      <div className="grid gap-3 @5xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+        <div className="rounded-2xl border border-[#e2e8f0] bg-white p-2">
+          <h2 className="px-3 pt-1 pb-2 text-xs font-medium text-[#64748b]">
+            Status validasi
+          </h2>
+          <div
+            role="group"
+            aria-label="Saring berdasarkan status validasi"
+            className="grid grid-cols-2 gap-1 @2xl:grid-cols-5"
+          >
+            {statusOptions.map((option) => (
+              <MetricButton key={option.id} option={option} isLoading={isLoading} />
+            ))}
+          </div>
+
+          {!isLoading && statusTotal > 0 && (
             <div
-              className={cn(
-                "p-2.5 rounded-xl border shrink-0 transition-transform group-hover:scale-105 shadow-xs",
-                card.iconBoxClass
-              )}
+              role="img"
+              aria-label={`Sebaran status: ${barSummary}`}
+              className="mx-3 mt-2 mb-1 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-[#f1f5f9]"
             >
-              <Icon className="w-4 h-4" />
+              {barSegments.map((option) => (
+                <span
+                  key={option.id}
+                  className={cn("h-full", option.tone.bar)}
+                  style={{ width: `${(option.count / statusTotal) * 100}%` }}
+                />
+              ))}
             </div>
-          </button>
-        );
-      })}
-    </div>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-[#e2e8f0] bg-white p-2">
+          <h2 className="px-3 pt-1 pb-2 text-xs font-medium text-[#64748b]">
+            Pemrosesan
+          </h2>
+          <div
+            role="group"
+            aria-label="Saring berdasarkan penanda pemrosesan"
+            className="grid grid-cols-2 gap-1"
+          >
+            {flagOptions.map((option) => (
+              <MetricButton key={option.id} option={option} isLoading={isLoading} />
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
