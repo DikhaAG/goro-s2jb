@@ -256,6 +256,28 @@ describe("Task 12.2: Layer 3 HTTP Route Handlers Direct Security Test Suite", ()
       const res = await getPdfExport(req);
       expect(res.status).toBe(400);
     });
+
+    it("should print only the requested report when report=daily or report=monthly", async () => {
+      const daily = await getPdfExport(
+        createRequest("http://localhost:3000/api/export/pdf?posisiTanggal=2026-01-31&report=daily", "GET", managerToken)
+      );
+      expect(daily.status).toBe(200);
+      const dailyHtml = await daily.text();
+      expect(dailyHtml).toContain("LAPORAN HARIAN");
+      expect(dailyHtml).not.toContain("KUMULATIF");
+
+      const monthly = await getPdfExport(
+        createRequest("http://localhost:3000/api/export/pdf?posisiTanggal=2026-01-31&report=monthly", "GET", managerToken)
+      );
+      expect(monthly.status).toBe(200);
+      expect(await monthly.text()).toContain("LAPORAN BULANAN");
+    });
+
+    it("should reject an unknown report with 400", async () => {
+      const req = createRequest("http://localhost:3000/api/export/pdf?report=weekly", "GET", managerToken);
+      const res = await getPdfExport(req);
+      expect(res.status).toBe(400);
+    });
   });
 
   describe("4b. GET /api/export/[format] with an unknown format", () => {

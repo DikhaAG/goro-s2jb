@@ -10,7 +10,8 @@ import { CumulativePacingChart } from "./CumulativePacingChart";
 import { TargetCalendarModal } from "./TargetCalendarModal";
 import { ReportMethodModal, type MethodExample } from "./ReportMethodModal";
 import { Button } from "@/components/ui/button";
-import { AlertOctagon, AlertTriangle, CalendarDays, CheckCircle2, CircleHelp, FileSpreadsheet, Loader2, Printer } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { AlertOctagon, AlertTriangle, CalendarDays, CalendarRange, CheckCircle2, ChevronDown, CircleHelp, FileSpreadsheet, Loader2, Printer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { wibToday } from "@/lib/wibDate";
 import type { AchievementStatus } from "@/lib/achievementMath";
@@ -116,9 +117,10 @@ export function ReportsDashboard() {
     };
   }, [monthBreakdown, monthlyQuery.data, posisi]);
 
-  const openExport = (format: "excel" | "pdf") => {
+  const openExport = (format: "excel" | "pdf", report?: "daily" | "monthly") => {
     const params = new URLSearchParams({ posisiTanggal: posisi });
     if (selectedUp3Id) params.set("up3Id", selectedUp3Id);
+    if (report) params.set("report", report);
     window.open(`/api/export/${format}?${params}`, "_blank");
   };
 
@@ -186,10 +188,34 @@ export function ReportsDashboard() {
             <FileSpreadsheet className="w-4 h-4" aria-hidden />
             Unduh Excel
           </Button>
-          <Button size="sm" variant="outline" onClick={() => openExport("pdf")} className={toolbarButton}>
-            <Printer className="w-4 h-4" aria-hidden />
-            Cetak PDF
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" className={toolbarButton}>
+                <Printer className="w-4 h-4" aria-hidden />
+                Cetak PDF
+                <ChevronDown className="w-3.5 h-3.5" aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" collisionPadding={12} className="w-72">
+              <DropdownMenuLabel className="normal-case tracking-normal text-xs font-semibold">
+                {scopeLabel}
+              </DropdownMenuLabel>
+              <DropdownMenuItem onSelect={() => openExport("pdf", "daily")} className="items-start py-2">
+                <Printer className="w-4 h-4 mt-0.5 shrink-0 text-[#006877]" aria-hidden />
+                <span className="flex flex-col">
+                  <span className="font-semibold">Laporan Harian</span>
+                  <span className="text-[#475569]">{formatDateKey(posisi, weekdayDayMonthYear)}</span>
+                </span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openExport("pdf", "monthly")} className="items-start py-2">
+                <CalendarRange className="w-4 h-4 mt-0.5 shrink-0 text-[#006877]" aria-hidden />
+                <span className="flex flex-col">
+                  <span className="font-semibold">Laporan Bulanan</span>
+                  <span className="text-[#475569]">Kumulatif 1 s.d. {formatDateKey(posisi)}</span>
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 

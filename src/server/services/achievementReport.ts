@@ -114,6 +114,13 @@ export function isExportFormat(value: unknown): value is ExportFormat {
   return value === "excel" || value === "pdf";
 }
 
+/** Which report a printable page holds. Without one, the PDF prints both side by side. */
+export type PrintableReport = "daily" | "monthly";
+
+export function isPrintableReport(value: unknown): value is PrintableReport {
+  return value === "daily" || value === "monthly";
+}
+
 export interface ExportedDocument {
   body: Buffer | string;
   contentType: string;
@@ -396,12 +403,25 @@ export function createAchievementReport({ db, now, syncStamp = noSyncStamp }: Ac
     return { ok: true, changedDates: entries.map((e) => e.date).sort() };
   }
 
-  /** Laporan Harian and Laporan Bulanan together, as a workbook or a printable page. */
+  /**
+   * Laporan Harian and Laporan Bulanan as a workbook or a printable page.
+   * `only` narrows the printable page to one of them; the workbook always holds both.
+   */
   async function exportDocument(
     format: ExportFormat,
     posisi: PosisiTanggal,
-    filter: Pick<UnitFilter, "up3Id"> = {}
+    filter: Pick<UnitFilter, "up3Id"> = {},
+    only?: PrintableReport
   ): Promise<ExportedDocument> {
+    if (format === "pdf" && only) {
+      const pdf = await import("@/lib/export/pdfExporter");
+      const body =
+        only === "daily"
+          ? pdf.generateDailyPrintableReport(await daily(posisi, filter))
+          : pdf.generateMonthlyPrintableReport(await monthly(posisi, filter));
+      return { body, contentType: "text/html; charset=utf-8" };
+    }
+
     const [dailyReport, monthlyReport] = await Promise.all([daily(posisi, filter), monthly(posisi, filter)]);
     const reports = { daily: dailyReport, monthly: monthlyReport };
 

@@ -64,3 +64,18 @@ export function DropdownMenuCheckboxItem({
     </DropdownMenuPrimitive.CheckboxItem>
   );
 }
+
+export function DropdownMenuItem({
+  className,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Item>) {
+  return (
+    <DropdownMenuPrimitive.Item
+      className={cn(
+        "flex min-h-[44px] items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-[#0f172a] cursor-pointer select-none outline-none focus-utility-ring data-[highlighted]:bg-[#f1f5f9] data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        className
+      )}
+      {...props}
+    />
+  );
+}

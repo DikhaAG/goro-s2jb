@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { session } from "@/server/session/live";
-import { isExportFormat } from "@/server/services/achievementReport";
+import { isExportFormat, isPrintableReport } from "@/server/services/achievementReport";
 import { achievementReport } from "@/server/services/achievementReport.live";
 
 const EXECUTIVE_ROLES: readonly Role[] = [Role.MANAGER, Role.SUPER_ADMIN];
 
-/** GET /api/export/excel (workbook download) and /api/export/pdf (printable page) for the Laporan Capaian. */
+/**
+ * GET /api/export/excel (workbook download) and /api/export/pdf (printable page) for the Laporan Capaian.
+ * `report=daily|monthly` prints only that report; without it the PDF holds both.
+ */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ format: string }> }) {
   const { format } = await params;
   if (!isExportFormat(format)) {
@@ -35,9 +38,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
-    const doc = await achievementReport.exportDocument(format, parsed.posisi, {
-      up3Id: searchParams.get("up3Id") || undefined,
-    });
+    const report = searchParams.get("report") || undefined;
+    if (report !== undefined && !isPrintableReport(report)) {
+      return NextResponse.json({ error: "Jenis laporan harus daily atau monthly." }, { status: 400 });
+    }
+
+    const doc = await achievementReport.exportDocument(
+      format,
+      parsed.posisi,
+      { up3Id: searchParams.get("up3Id") || undefined },
+      report
+    );
     const headers: Record<string, string> = {
       "Content-Type": doc.contentType,
       "Cache-Control": "no-store, max-age=0",

@@ -265,6 +265,36 @@ describe("Laporan Capaian: reports", () => {
     expect(String(doc.body)).toContain("ULP A");
   });
 
+  it("prints the Laporan Harian on its own: that day's columns only", async () => {
+    const doc = await report().exportDocument("pdf", posisi("2099-03-10"), { up3Id }, "daily");
+    const html = String(doc.body);
+    expect(doc.contentType).toContain("text/html");
+    expect(html).toContain("LAPORAN HARIAN");
+    expect(html).toContain("REALISASI HARIAN");
+    expect(html).toContain("ULP A");
+    expect(html).not.toContain("KUMULATIF");
+  });
+
+  it("prints the Laporan Bulanan on its own: cumulative columns from the 1st to the Posisi Tanggal", async () => {
+    const doc = await report().exportDocument("pdf", posisi("2099-03-10"), { up3Id }, "monthly");
+    const html = String(doc.body);
+    expect(html).toContain("LAPORAN BULANAN");
+    expect(html).toContain("REALISASI KUMULATIF");
+    expect(html).toContain("1 s.d. 10 Maret 2099");
+    expect(html).not.toContain("REALISASI HARIAN");
+  });
+
+  it("escapes unit names in the printable page", async () => {
+    const original = await prisma.uLP.findUniqueOrThrow({ where: { id: ulpA } });
+    await prisma.uLP.update({ where: { id: ulpA }, data: { name: "ULP <b>A</b>" } });
+    try {
+      const doc = await report().exportDocument("pdf", posisi("2099-03-10"), { up3Id }, "daily");
+      expect(String(doc.body)).toContain("ULP &lt;b&gt;A&lt;/b&gt;");
+    } finally {
+      await prisma.uLP.update({ where: { id: ulpA }, data: { name: original.name } });
+    }
+  });
+
   it("marks TERCAPAI once Realisasi reaches the target exactly", async () => {
     const onApril1 = report(new Date("2099-04-01T05:00:00Z"));
     const parsed = onApril1.parsePosisi("2099-04-01");
