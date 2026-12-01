@@ -7,6 +7,7 @@ import { reportRouter } from "./report";
 import { userRouter } from "./user";
 import { systemProcessesRouter } from "./systemProcesses";
 import { reviewsRouter } from "./reviews";
+import { unitRouter } from "./unit";
 
 export const appRouter = router({
   master: masterRouter,
@@ -17,6 +18,7 @@ export const appRouter = router({
   report: reportRouter,
   systemProcesses: systemProcessesRouter,
   reviews: reviewsRouter,
+  unit: unitRouter,
 });
 
 export type AppRouter = typeof appRouter;

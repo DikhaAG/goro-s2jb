@@ -67,7 +67,7 @@ describe("Design System & Antislop Compliance", () => {
     ]);
 
     const adminHrefs = forRole(Role.SUPER_ADMIN).sidebarItems("/").map((i) => i.href);
-    expect(adminHrefs).toHaveLength(9);
+    expect(adminHrefs).toHaveLength(10);
     expect(adminHrefs).toEqual([
       "/",
       "/intake",
@@ -75,6 +75,7 @@ describe("Design System & Antislop Compliance", () => {
       "/reports",
       "/migration",
       "/users",
+      "/units",
       "/migration/monitor",
       "/system-processes",
       "/audit-logs",

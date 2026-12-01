@@ -82,6 +82,7 @@ describe("Task 12.1: Layer 1 Edge Proxy Penetration Test Suite", () => {
         "/triage",
         "/reports",
         "/users",
+        "/units",
         "/migration",
         "/audit-logs",
       ];
@@ -133,6 +134,7 @@ describe("Task 12.1: Layer 1 Edge Proxy Penetration Test Suite", () => {
           { path: "/triage", required: "PEGAWAI" },
           { path: "/reports", required: "MANAGER" },
           { path: "/users", required: "SUPER_ADMIN" },
+          { path: "/units", required: "SUPER_ADMIN" },
           { path: "/migration", required: "PEGAWAI" },
           { path: "/audit-logs", required: "SUPER_ADMIN" },
         ];
@@ -165,6 +167,7 @@ describe("Task 12.1: Layer 1 Edge Proxy Penetration Test Suite", () => {
           { path: "/intake", required: "PETUGAS_LAPANGAN" },
           { path: "/reports", required: "MANAGER" },
           { path: "/users", required: "SUPER_ADMIN" },
+          { path: "/units", required: "SUPER_ADMIN" },
           { path: "/audit-logs", required: "SUPER_ADMIN" },
         ];
 
@@ -193,6 +196,7 @@ describe("Task 12.1: Layer 1 Edge Proxy Penetration Test Suite", () => {
           { path: "/intake", required: "PETUGAS_LAPANGAN" },
           { path: "/triage", required: "PEGAWAI" },
           { path: "/users", required: "SUPER_ADMIN" },
+          { path: "/units", required: "SUPER_ADMIN" },
           { path: "/migration", required: "PEGAWAI" },
           { path: "/audit-logs", required: "SUPER_ADMIN" },
         ];
@@ -215,6 +219,7 @@ describe("Task 12.1: Layer 1 Edge Proxy Penetration Test Suite", () => {
           "/triage",
           "/reports",
           "/users",
+          "/units",
           "/migration",
           "/audit-logs",
           "/profile",

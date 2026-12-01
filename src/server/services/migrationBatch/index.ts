@@ -6,6 +6,7 @@ import { TRPCError } from "@trpc/server";
 import prisma from "@/lib/prisma";
 import redis from "@/lib/redis";
 import { BASE_UPLOAD_DIR, confineToRoot } from "@/lib/storage";
+import { ulpLookupKey } from "@/lib/unitNames";
 import { IMPORT_QUEUE_NAME, importQueue } from "@/server/queues/importQueue";
 import { logAuditEvent } from "@/server/services/auditService";
 import { createReportSyncStamp } from "@/server/services/achievementReport";
@@ -92,11 +93,6 @@ function getDownloadContentType(fileName: string): string {
   }
   if (ext === ".xls") return "application/vnd.ms-excel";
   return "application/octet-stream";
-}
-
-/** "ULP Telanai Pura", "TELANAIPURA" and "telanai-pura" all name the same ULP. */
-function ulpLookupKey(name: string): string {
-  return name.trim().toUpperCase().replace(/^ULP\s+/, "").replace(/[^A-Z0-9]/g, "");
 }
 
 function resolveBatchRowKeys(row: Pick<RawReviewRow, "evidenceImagePath" | "playstoreReviewerName" | "timestamp" | "ulpName">): string {

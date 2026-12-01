@@ -265,6 +265,7 @@ describe("Otorisasi Rute (src/lib/routeAuthorization.ts)", () => {
         "/reports",
         "/migration",
         "/users",
+        "/units",
         "/migration/monitor",
         "/system-processes",
         "/audit-logs",

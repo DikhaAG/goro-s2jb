@@ -19,6 +19,7 @@ import {
   Terminal,
   FolderKanban,
   UserCog,
+  Network,
 } from "lucide-react";
 import { signOut } from "@/lib/auth-client";
 import { useSessionCache } from "@/hooks/useSessionCache";
@@ -41,6 +42,7 @@ const NAV_ICONS: Record<NavItemId, React.ComponentType<{ className?: string }>> 
   reviews: FolderKanban,
   reports: BarChart3,
   users: Users,
+  units: Network,
   migration: Database,
   "migration-monitor": Activity,
   "system-processes": Terminal,

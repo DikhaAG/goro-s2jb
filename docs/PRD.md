@@ -111,9 +111,11 @@ Pemisahan otorisasi keamanan berpusat pada tiga entitas utama yang merefleksikan
 | Petugas Lapangan | Entri Eviden | dialihkan ke `/intake` |
 | Pegawai | Triase & Data Ulasan, Migrasi Data Eviden | dialihkan ke `/reviews` |
 | Manager | Laporan Eksekutif | dialihkan ke `/reports` |
-| Super Admin | Grup **Bisnis**: Beranda, Entri Eviden, Triase & Data Ulasan, Laporan Eksekutif, Migrasi Data Eviden. Grup **Sistem**: Manajemen Pengguna, Monitoring Worker, Layanan & Proses Sistem, Catatan Audit Log | Beranda |
+| Super Admin | Grup **Bisnis**: Beranda, Entri Eviden, Triase & Data Ulasan, Laporan Eksekutif, Migrasi Data Eviden. Grup **Sistem**: Manajemen Pengguna, Manajemen Unit, Monitoring Worker, Layanan & Proses Sistem, Catatan Audit Log | Beranda |
 
 Pegawai tetap boleh membuka Monitoring Worker (`/migration/monitor`) lewat tautan di halaman Migrasi, hanya tidak muncul di sidebar.
+
+**Manajemen Unit (`/units`)**: khusus Super Admin. Mengelola master data UP3 dan ULP di bawah UID S2JB (tambah, ubah kode/nama, pindah ULP ke UP3 lain, hapus). Kode mengikuti format `UP3_XXX` / `ULP_XXX`, nama disimpan huruf kapital dan diawali `UP3 ` / `ULP `. Dua ULP tidak boleh punya nama yang dianggap sama oleh pencocokan Batch Migrasi (ADR-0003). Unit yang masih dipakai pengguna atau ulasan tidak bisa dihapus, dan ULP yang masih dipakai tidak bisa dipindah ke UP3 lain; ganti nama dan kode tetap boleh. Setiap perubahan tercatat di audit log (`UNIT_UP3_*`, `UNIT_ULP_*`).
 
 **Halaman Profil (`/profile`)**: terbuka untuk semua peran lewat tombol "Profil Saya" di footer sidebar. Pengguna dapat mengubah nama tampilan dan kata sandinya sendiri (mengganti kata sandi mengakhiri sesi di perangkat lain, sesi saat ini tetap aktif). Username, peran, dan unit penugasan hanya dapat diubah oleh Super Admin. Kedua perubahan tercatat di audit log (`AUTH_PROFILE_UPDATED`, `AUTH_PASSWORD_CHANGED`).
 

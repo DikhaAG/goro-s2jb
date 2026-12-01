@@ -8,6 +8,7 @@ export type NavItemId =
   | "reviews"
   | "reports"
   | "users"
+  | "units"
   | "migration"
   | "migration-monitor"
   | "system-processes"
@@ -114,6 +115,12 @@ const ROUTE_SPECS: readonly InternalRouteSpec[] = Object.freeze([
     allowedRoles: [Role.SUPER_ADMIN],
     aliases: ["/admin/users"],
     nav: { id: "users", label: "Manajemen Pengguna", section: "system" },
+  },
+  {
+    canonicalPath: "/units",
+    group: "admin",
+    allowedRoles: [Role.SUPER_ADMIN],
+    nav: { id: "units", label: "Manajemen Unit", section: "system" },
   },
   {
     // Pegawai keep access (the Migrasi page links here) but not a sidebar entry.

@@ -25,6 +25,7 @@ describe("Task 12.5: Layer 5 UI Navigation RBAC Filter & Zero Route Leakage Test
         "/reports",
         "/migration",
         "/users",
+        "/units",
         "/migration/monitor",
         "/system-processes",
         "/audit-logs",
@@ -79,6 +80,7 @@ describe("Task 12.5: Layer 5 UI Navigation RBAC Filter & Zero Route Leakage Test
         ["/reports", "business"],
         ["/migration", "business"],
         ["/users", "system"],
+        ["/units", "system"],
         ["/migration/monitor", "system"],
         ["/system-processes", "system"],
         ["/audit-logs", "system"],
@@ -92,7 +94,7 @@ describe("Task 12.5: Layer 5 UI Navigation RBAC Filter & Zero Route Leakage Test
       }
     });
 
-    it("should return all 9 items for Super Admin without omissions", () => {
+    it("should return all 10 items for Super Admin without omissions", () => {
       expect(getHrefs(Role.SUPER_ADMIN)).toEqual([
         "/",
         "/intake",
@@ -100,6 +102,7 @@ describe("Task 12.5: Layer 5 UI Navigation RBAC Filter & Zero Route Leakage Test
         "/reports",
         "/migration",
         "/users",
+        "/units",
         "/migration/monitor",
         "/system-processes",
         "/audit-logs",
