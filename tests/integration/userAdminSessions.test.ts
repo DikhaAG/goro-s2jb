@@ -112,6 +112,7 @@ describe("Super Admin user management ends Sesi Pengguna", () => {
     });
 
     expect(await session.getUser(otherDevice)).toBeNull();
+    expect(await session.getUser(thisDevice)).toMatchObject({ id: me.id });
     await expect(signIn(me.username, "Chang3d-Passw0rd!")).resolves.toBeDefined();
   });
 
@@ -121,6 +122,47 @@ describe("Super Admin user management ends Sesi Pengguna", () => {
 
     await expect(
       callerFor(me, cookie).auth.changePassword({ currentPassword: "wrong", newPassword: "Whatever-123!" })
-    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Password saat ini salah." });
+    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Kata sandi saat ini salah." });
+  });
+
+  it("lets a user rename themselves and records it in the audit log", async () => {
+    const me = await users.createUser({ role: Role.MANAGER, name: "Nama Lama" });
+
+    const result = await callerFor(me).auth.updateProfile({ name: "  Nama Baru  " });
+
+    expect(result).toEqual({ success: true, name: "Nama Baru" });
+    expect(await callerFor(me).auth.profile()).toMatchObject({
+      username: me.username,
+      name: "Nama Baru",
+      role: Role.MANAGER,
+    });
+    const log = await prisma.auditLog.findFirst({
+      where: { userId: me.id, action: "AUTH_PROFILE_UPDATED" },
+    });
+    expect(log?.metadata).toMatchObject({ previousName: me.name, newName: "Nama Baru" });
+  });
+
+  it("rejects a profile name shorter than 2 characters", async () => {
+    const me = await users.createUser();
+
+    await expect(callerFor(me).auth.updateProfile({ name: " a " })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+  });
+
+  it("refuses profile reads and edits without a Sesi Pengguna", async () => {
+    const anonymous = appRouter.createCaller({
+      prisma,
+      redis,
+      user: null,
+      ipAddress: undefined,
+      userAgent: "vitest",
+      req: undefined,
+    });
+
+    await expect(anonymous.auth.profile()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(anonymous.auth.updateProfile({ name: "Siapa Saja" })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
   });
 });

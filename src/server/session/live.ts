@@ -43,17 +43,30 @@ const betterAuthAdapter: SessionAdapter = {
   },
   async changeOwnPassword(headers, currentPassword, newPassword) {
     try {
+      // better-auth's revokeOtherSessions also ends this session and sends its replacement
+      // as a Set-Cookie that never leaves a tRPC call, so the others are ended below instead.
       await auth.api.changePassword({
-        body: { currentPassword, newPassword, revokeOtherSessions: true },
+        body: { currentPassword, newPassword, revokeOtherSessions: false },
         headers,
       });
-      return "changed";
     } catch (error) {
       if (isAPIError(error) && error.body?.code === "INVALID_PASSWORD") {
         return "wrong_current_password";
       }
       throw error;
     }
+
+    const current = await auth.api.getSession({ headers });
+    if (current) {
+      const context = await auth.$context;
+      const otherTokens = (await context.internalAdapter.listSessions(current.user.id))
+        .map((s) => s.token)
+        .filter((token) => token !== current.session.token);
+      if (otherTokens.length > 0) {
+        await context.internalAdapter.deleteSessions(otherTokens);
+      }
+    }
+    return "changed";
   },
 };
 
