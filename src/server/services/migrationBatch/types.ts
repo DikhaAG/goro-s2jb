@@ -125,6 +125,26 @@ export interface IngestBatchResult {
   reason?: string;
 }
 
+export interface MigrationPurgeSummary {
+  batchCount: number;
+  /** Pending, processing, or paused batches; any of these blocks a purge. */
+  activeBatchCount: number;
+  errorLogCount: number;
+  /** Reviews that keep their data but lose the link to their source batch. */
+  linkedReviewCount: number;
+  sourceFileCount: number;
+}
+
+export interface MigrationPurgeResult {
+  deletedBatches: number;
+  deletedErrorLogs: number;
+  unlinkedReviews: number;
+  filesDeleted: number;
+  filesMissing: number;
+  /** Paths outside the upload root, or unlink errors other than a missing file. */
+  filesFailed: number;
+}
+
 export type DownloadBatchResult =
   | {
       kind: "file";

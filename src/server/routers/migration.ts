@@ -80,6 +80,16 @@ export function createMigrationRouter(deps: MigrationRouterDeps = {}) {
         return batch.list(ctx.user, input, batchDeps(ctx));
       }),
 
+    getPurgeSummary: adminProcedure.query(async ({ ctx }) => {
+      return batch.purgeSummary(ctx.user, batchDeps(ctx));
+    }),
+
+    purgeHistory: adminProcedure
+      .input(z.object({ confirmation: z.literal("HAPUS") }))
+      .mutation(async ({ ctx }) => {
+        return batch.purgeHistory(ctx.user, batchDeps(ctx));
+      }),
+
     listBatches: operatorProcedure.query(async ({ ctx }) => {
       return batch.listRecent(ctx.user, batchDeps(ctx));
     }),

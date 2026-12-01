@@ -117,6 +117,8 @@ Pegawai tetap boleh membuka Monitoring Worker (`/migration/monitor`) lewat tauta
 
 **Manajemen Unit (`/units`)**: khusus Super Admin. Mengelola master data UP3 dan ULP di bawah UID S2JB (tambah, ubah kode/nama, pindah ULP ke UP3 lain, hapus). Kode mengikuti format `UP3_XXX` / `ULP_XXX`, nama disimpan huruf kapital dan diawali `UP3 ` / `ULP `. Dua ULP tidak boleh punya nama yang dianggap sama oleh pencocokan Batch Migrasi (ADR-0003). Unit yang masih dipakai pengguna atau ulasan tidak bisa dihapus, dan ULP yang masih dipakai tidak bisa dipindah ke UP3 lain; ganti nama dan kode tetap boleh. Setiap perubahan tercatat di audit log (`UNIT_UP3_*`, `UNIT_ULP_*`).
 
+**Hapus riwayat migrasi (`/migration`)**: khusus Super Admin, lewat tombol "Hapus riwayat" di tabel Riwayat Batch Migrasi Massal. Menghapus semua `MigrationBatch`, log galatnya, dan berkas sumbernya di `uploads/migration/`. Ditolak selama masih ada batch yang menunggu, berjalan, atau dijeda. Ulasan hasil migrasi tidak ikut terhapus dan tetap dihitung di laporan, hanya kehilangan tautan ke batch asalnya. Pengguna harus mengetik `HAPUS` untuk mengonfirmasi, dan jumlah yang terhapus tercatat di audit log (`PURGE_MIGRATION_HISTORY`).
+
 **Halaman Profil (`/profile`)**: terbuka untuk semua peran lewat tombol "Profil Saya" di footer sidebar. Pengguna dapat mengubah nama tampilan dan kata sandinya sendiri (mengganti kata sandi mengakhiri sesi di perangkat lain, sesi saat ini tetap aktif). Username, peran, dan unit penugasan hanya dapat diubah oleh Super Admin. Kedua perubahan tercatat di audit log (`AUTH_PROFILE_UPDATED`, `AUTH_PASSWORD_CHANGED`).
 
 ---

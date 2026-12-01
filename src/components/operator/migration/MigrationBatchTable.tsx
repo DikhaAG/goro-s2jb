@@ -75,6 +75,8 @@ interface MigrationBatchTableProps {
   onRefresh: () => void;
   /** Whether the viewer may open /migration/monitor; Pegawai may not, so the live-monitor links stay hidden. */
   canOpenMonitor: boolean;
+  /** Extra control placed before the refresh button, e.g. the Super Admin purge action. */
+  toolbarAction?: React.ReactNode;
 }
 
 function formatBytes(bytes: number, decimals = 1): string {
@@ -119,6 +121,7 @@ export function MigrationBatchTable({
   isRefetching,
   onRefresh,
   canOpenMonitor,
+  toolbarAction,
 }: MigrationBatchTableProps) {
   const [sorting, setSorting] = useState<SortingState>([
     { id: "createdAt", desc: true },
@@ -663,7 +666,8 @@ export function MigrationBatchTable({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {toolbarAction}
             <button
               type="button"
               onClick={onRefresh}

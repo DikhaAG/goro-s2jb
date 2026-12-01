@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { BulkDropzone } from "@/components/admin/BulkDropzone";
 import { MigrationBatchTable } from "@/components/operator/migration/MigrationBatchTable";
+import { PurgeMigrationHistory } from "@/components/operator/migration/PurgeMigrationHistory";
 import { Button } from "@/components/ui/button";
 import { forRole } from "@/lib/routeAuthorization";
 import { trpc } from "@/lib/trpc";
@@ -21,6 +22,7 @@ export default function MigrationPage() {
 
   const sessionQuery = trpc.auth.getSession.useQuery();
   const canOpenMonitor = forRole(sessionQuery.data?.role).canVisit("/migration/monitor");
+  const isSuperAdmin = sessionQuery.data?.role === "SUPER_ADMIN";
 
   const refreshBatches = () => batchesQuery.refetch();
 
@@ -40,6 +42,7 @@ export default function MigrationPage() {
         isRefetching={batchesQuery.isRefetching}
         onRefresh={refreshBatches}
         canOpenMonitor={canOpenMonitor}
+        toolbarAction={isSuperAdmin ? <PurgeMigrationHistory /> : null}
       />
     </div>
   );

@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { OcrProcessingStatus, ReviewSource, Role, ValidationStatus } from "@prisma/client";
+import { MigrationStatus, OcrProcessingStatus, ReviewSource, Role, ValidationStatus } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 import prisma from "@/lib/prisma";
 import redis from "@/lib/redis";
@@ -26,6 +26,8 @@ import type {
   ListBatchesInput,
   MigrationActor,
   MigrationBatchDeps,
+  MigrationPurgeResult,
+  MigrationPurgeSummary,
   RawReviewRow,
   StartMigrationInput,
   StopSignal,
@@ -45,6 +47,8 @@ export {
 
 const ALLOWED_MIGRATION_EXTENSIONS = new Set([".csv", ".xlsx", ".xls"]);
 const MIGRATION_UPLOAD_ROLES = new Set<Role>([Role.PEGAWAI, Role.SUPER_ADMIN]);
+const ACTIVE_BATCH_STATUSES = [MigrationStatus.PENDING, MigrationStatus.PROCESSING, MigrationStatus.PAUSED];
+const FINISHED_BATCH_STATUSES = [MigrationStatus.COMPLETED, MigrationStatus.FAILED, MigrationStatus.CANCELLED];
 
 /**
  * Confines migration source paths to `baseUploadDir` and resolves host-vs-Docker mount prefixes.
@@ -83,6 +87,34 @@ function assertBatchAccess(
       options.forbiddenMessage ||
       "Anda tidak memiliki wewenang untuk mengakses batch migrasi ini.",
   });
+}
+
+function assertSuperAdmin(actor: MigrationActor): void {
+  if (actor.role !== Role.SUPER_ADMIN) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Hanya Super Admin yang dapat menghapus riwayat migrasi.",
+    });
+  }
+}
+
+async function removeSourceFiles(filePaths: string[], baseUploadDir: string) {
+  const tally = { deleted: 0, missing: 0, failed: 0 };
+  for (const rawPath of filePaths) {
+    const { safeAbsolutePath, isAllowed } = resolveMigrationFilePath(rawPath, baseUploadDir);
+    if (!isAllowed) {
+      tally.failed++;
+      continue;
+    }
+    try {
+      await fs.promises.unlink(safeAbsolutePath);
+      tally.deleted++;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") tally.missing++;
+      else tally.failed++;
+    }
+  }
+  return tally;
 }
 
 function getDownloadContentType(fileName: string): string {
@@ -536,6 +568,113 @@ export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
         totalPages: Math.ceil(total / pageSize),
         isSuperAdmin,
       };
+    },
+
+    async purgeSummary(
+      actor: MigrationActor,
+      overrideDeps: MigrationBatchDeps = {}
+    ): Promise<MigrationPurgeSummary> {
+      assertSuperAdmin(actor);
+      const { db } = resolveDeps(overrideDeps);
+
+      const [batchCount, activeBatchCount, errorLogCount, linkedReviewCount, sourceFileCount] =
+        await Promise.all([
+          db.migrationBatch.count(),
+          db.migrationBatch.count({ where: { status: { in: ACTIVE_BATCH_STATUSES } } }),
+          db.migrationErrorLog.count(),
+          db.ratingReview.count({ where: { migrationBatchId: { not: null } } }),
+          db.migrationBatch.count({ where: { filePath: { not: null } } }),
+        ]);
+
+      return { batchCount, activeBatchCount, errorLogCount, linkedReviewCount, sourceFileCount };
+    },
+
+    /**
+     * Deletes every batch, its error logs (FK cascade) and its source file. Reviews stay and only
+     * lose migrationBatchId (FK set null). Refused while any batch is still pending, processing, or paused.
+     */
+    async purgeHistory(
+      actor: MigrationActor,
+      overrideDeps: MigrationBatchDeps = {}
+    ): Promise<MigrationPurgeResult> {
+      assertSuperAdmin(actor);
+      const { db, redisClient, baseUploadDir, audit } = resolveDeps(overrideDeps);
+
+      const purged = await db.$transaction(
+        async (tx) => {
+          const activeCount = await tx.migrationBatch.count({
+            where: { status: { in: ACTIVE_BATCH_STATUSES } },
+          });
+          if (activeCount > 0) {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: `Masih ada ${activeCount} batch yang menunggu, berjalan, atau dijeda. Tunggu sampai selesai atau batalkan dulu, lalu hapus lagi.`,
+            });
+          }
+
+          const batches = await tx.migrationBatch.findMany({
+            where: { status: { in: FINISHED_BATCH_STATUSES } },
+            select: { id: true, filePath: true },
+          });
+          if (batches.length === 0) return null;
+
+          const ids = batches.map((b) => b.id);
+          const deletedErrorLogs = await tx.migrationErrorLog.count({ where: { batchId: { in: ids } } });
+          const unlinkedReviews = await tx.ratingReview.count({ where: { migrationBatchId: { in: ids } } });
+
+          // Status is checked again here so a batch resumed after the snapshot keeps its row and its file.
+          const { count } = await tx.migrationBatch.deleteMany({
+            where: { id: { in: ids }, status: { in: FINISHED_BATCH_STATUSES } },
+          });
+          if (count !== ids.length) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: "Ada batch yang berubah status saat penghapusan, jadi tidak ada yang dihapus. Coba lagi.",
+            });
+          }
+
+          return {
+            deletedBatches: count,
+            deletedErrorLogs,
+            unlinkedReviews,
+            filePaths: batches.flatMap((b) => (b.filePath ? [b.filePath] : [])),
+          };
+        },
+        { timeout: 60_000 }
+      );
+
+      if (!purged) {
+        return {
+          deletedBatches: 0,
+          deletedErrorLogs: 0,
+          unlinkedReviews: 0,
+          filesDeleted: 0,
+          filesMissing: 0,
+          filesFailed: 0,
+        };
+      }
+
+      // Files go only after the commit: a rollback must never leave a batch row without its source.
+      const files = await removeSourceFiles(purged.filePaths, baseUploadDir);
+      const result: MigrationPurgeResult = {
+        deletedBatches: purged.deletedBatches,
+        deletedErrorLogs: purged.deletedErrorLogs,
+        unlinkedReviews: purged.unlinkedReviews,
+        filesDeleted: files.deleted,
+        filesMissing: files.missing,
+        filesFailed: files.failed,
+      };
+
+      await createReportSyncStamp(() => redisClient).markUpdated();
+      await audit({
+        userId: actor.id,
+        action: "PURGE_MIGRATION_HISTORY",
+        entityType: "MigrationBatch",
+        entityId: null,
+        metadata: { ...result },
+      }).catch(() => {});
+
+      return result;
     },
 
     async listRecent(
