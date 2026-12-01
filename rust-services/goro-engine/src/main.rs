@@ -57,7 +57,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "goro_engine=info,tower_http=info".into()),
         )
-        .with(tracing_subscriber::fmt::layer())
+        // stdout is reserved for the JSON result that the CLI fallback parses
+        .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr))
         .init();
 
     let cli = Cli::parse();
