@@ -2,13 +2,19 @@ import React from "react";
 import Link from "next/link";
 import { IntakeForm } from "@/components/forms/IntakeForm";
 import { Zap, Smartphone, CheckCircle2, ArrowLeft } from "lucide-react";
+import { getServerSession } from "@/lib/server-auth";
+import { forRole } from "@/lib/routeAuthorization";
 
 export const metadata = {
   title: "Entri Eviden | GORO S2JB 2026",
   description: "Formulir cepat pengumpulan bukti rating pelanggan PLN Mobile untuk Petugas Lapangan",
 };
 
-export default function IntakePage() {
+export default async function IntakePage() {
+  const user = await getServerSession();
+  // Beranda is Super Admin only; for Petugas Lapangan this page is home already.
+  const canOpenBeranda = forRole(user?.role).canVisit("/");
+
   return (
     <div className="flex-1 w-full max-w-4xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
       {/* Enterprise Header Banner */}
@@ -45,15 +51,17 @@ export default function IntakePage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
-          <Link
-            href="/"
-            className="min-h-[44px] px-3.5 py-2 bg-white hover:bg-[#f8fafc] text-[#334155] border border-[#cbd5e1] text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 focus-utility-ring"
-          >
-            <ArrowLeft className="w-4 h-4 text-[#64748b]" />
-            <span>Kembali ke Beranda</span>
-          </Link>
-        </div>
+        {canOpenBeranda && (
+          <div className="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
+            <Link
+              href="/"
+              className="min-h-[44px] px-3.5 py-2 bg-white hover:bg-[#f8fafc] text-[#334155] border border-[#cbd5e1] text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 focus-utility-ring"
+            >
+              <ArrowLeft className="w-4 h-4 text-[#64748b]" />
+              <span>Kembali ke Beranda</span>
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* Form Component */}

@@ -18,10 +18,17 @@ import {
   Activity,
   Terminal,
   FolderKanban,
+  UserCog,
 } from "lucide-react";
 import { signOut } from "@/lib/auth-client";
 import { useSessionCache } from "@/hooks/useSessionCache";
-import { forRole, type NavItemId } from "@/lib/routeAuthorization";
+import { roleLabel } from "@/lib/roleLabels";
+import {
+  forRole,
+  type NavItemId,
+  type NavSection,
+  type SidebarNavItem,
+} from "@/lib/routeAuthorization";
 
 interface GlobalSidebarProps {
   onClose?: () => void;
@@ -40,6 +47,20 @@ const NAV_ICONS: Record<NavItemId, React.ComponentType<{ className?: string }>> 
   "audit-logs": ShieldAlert,
 };
 
+const NAV_SECTION_LABELS: Record<NavSection, string> = {
+  business: "Bisnis",
+  system: "Sistem",
+};
+
+const NAV_SECTION_ORDER: readonly NavSection[] = ["business", "system"];
+
+function groupBySection(items: readonly SidebarNavItem[]) {
+  return NAV_SECTION_ORDER.map((section) => ({
+    section,
+    items: items.filter((item) => item.section === section),
+  })).filter((group) => group.items.length > 0);
+}
+
 export function GlobalSidebar({ onClose, className }: GlobalSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -47,8 +68,10 @@ export function GlobalSidebar({ onClose, className }: GlobalSidebarProps) {
   const sessionQuery = trpc.auth.getSession.useQuery();
   const user = sessionQuery.data;
 
-  const userRole = user?.role || "GUEST";
-  const visibleItems = forRole(user?.role).sidebarItems(pathname);
+  const navGroups = groupBySection(forRole(user?.role).sidebarItems(pathname));
+  // A heading only helps when there is something to tell apart; single-module roles get a plain list.
+  const showSectionHeadings = navGroups.length > 1;
+  const isProfileActive = pathname === "/profile" || pathname.startsWith("/profile/");
 
   const handleLogout = async () => {
     try {
@@ -59,21 +82,6 @@ export function GlobalSidebar({ onClose, className }: GlobalSidebarProps) {
       sessionCache.afterSignOut();
       router.push("/login");
       router.refresh();
-    }
-  };
-
-  const getRoleLabel = (role: string) => {
-    switch (role) {
-      case "PETUGAS_LAPANGAN":
-        return "Petugas Lapangan";
-      case "PEGAWAI":
-        return "Operator Triase";
-      case "MANAGER":
-        return "Manager UID";
-      case "SUPER_ADMIN":
-        return "Super Admin";
-      default:
-        return "Tamu Operasional";
     }
   };
 
@@ -118,31 +126,54 @@ export function GlobalSidebar({ onClose, className }: GlobalSidebarProps) {
       {/* 2. Scrollable Navigation Menu (prevents footer clipping on compact viewports) */}
       <nav
         aria-label="Menu Navigasi Utama"
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-1"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-5"
       >
-        {visibleItems.map((item) => {
-          const Icon = NAV_ICONS[item.id];
+        {navGroups.map((group) => {
+          const headingId = `nav-section-${group.section}`;
 
           return (
-            <Link
-              key={item.id}
-              href={item.href}
-              onClick={onClose}
-              className={cn(
-                "flex items-center gap-3 px-3.5 py-2 rounded-xl text-sm font-medium transition-all duration-150 focus-utility-ring min-h-[44px]",
-                item.active
-                  ? "bg-[#e7eeff] text-[#006877] font-semibold ring-1 ring-[#cfdaf2]"
-                  : "text-[#64748b] hover:text-[#1e293b] hover:bg-[#f8fafc]"
-              )}
+            <div
+              key={group.section}
+              role={showSectionHeadings ? "group" : undefined}
+              aria-labelledby={showSectionHeadings ? headingId : undefined}
             >
-              <Icon
-                className={cn(
-                  "w-5 h-5 shrink-0 transition-colors",
-                  item.active ? "text-[#00a2b9]" : "text-[#94a3b8]"
-                )}
-              />
-              <span className="truncate">{item.label}</span>
-            </Link>
+              {showSectionHeadings && (
+                <p
+                  id={headingId}
+                  className="px-3.5 pb-1.5 text-xs font-semibold text-[#64748b]"
+                >
+                  {NAV_SECTION_LABELS[group.section]}
+                </p>
+              )}
+              <div className="space-y-1">
+                {group.items.map((item) => {
+                  const Icon = NAV_ICONS[item.id];
+
+                  return (
+                    <Link
+                      key={item.id}
+                      href={item.href}
+                      onClick={onClose}
+                      aria-current={item.active ? "page" : undefined}
+                      className={cn(
+                        "flex items-center gap-3 px-3.5 py-2 rounded-xl text-sm font-medium transition-all duration-150 focus-utility-ring min-h-[44px]",
+                        item.active
+                          ? "bg-[#e7eeff] text-[#006877] font-semibold ring-1 ring-[#cfdaf2]"
+                          : "text-[#64748b] hover:text-[#1e293b] hover:bg-[#f8fafc]"
+                      )}
+                    >
+                      <Icon
+                        className={cn(
+                          "w-5 h-5 shrink-0 transition-colors",
+                          item.active ? "text-[#00a2b9]" : "text-[#94a3b8]"
+                        )}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
           );
         })}
       </nav>
@@ -160,19 +191,38 @@ export function GlobalSidebar({ onClose, className }: GlobalSidebarProps) {
                   {user.name}
                 </span>
                 <span className="text-xs text-[#64748b] truncate">
-                  {getRoleLabel(userRole)}
+                  {roleLabel(user.role)}
                 </span>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-[#b91c1c] hover:bg-[#fee2e2] transition-colors focus-utility-ring border border-transparent cursor-pointer min-h-[44px]"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Keluar dari Sesi</span>
-            </button>
+            <div className="space-y-1.5">
+              <Link
+                href="/profile"
+                onClick={onClose}
+                aria-current={isProfileActive ? "page" : undefined}
+                className={cn(
+                  "w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors focus-utility-ring border min-h-[44px]",
+                  isProfileActive
+                    ? "bg-[#e7eeff] text-[#006877] border-[#cfdaf2]"
+                    : "bg-white text-[#334155] border-[#cbd5e1] hover:bg-[#f1f5f9]"
+                )}
+              >
+                <UserCog
+                  className={cn("w-4 h-4", isProfileActive ? "text-[#00a2b9]" : "text-[#64748b]")}
+                />
+                <span>Profil Saya</span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-[#b91c1c] hover:bg-[#fee2e2] transition-colors focus-utility-ring border border-transparent cursor-pointer min-h-[44px]"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Keluar dari Sesi</span>
+              </button>
+            </div>
           </>
         ) : (
           <>

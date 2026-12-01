@@ -104,6 +104,19 @@ Pemisahan otorisasi keamanan berpusat pada tiga entitas utama yang merefleksikan
 * **Role PEGAWAI (Operator / Verifikator):** Hak akses diarahkan pada Modul 4.3 (Dasbor Operator/Triase). Entitas ini bertugas sebagai peninjau manual untuk kasus-kasus marginal di Zona Kuning dan memantau antrean data masuk, tanpa dibebani penyusunan laporan spreadsheet manual.
 * **Role MANAGER (Komandan / Eksekutif):** Hak akses eksklusif untuk Modul 4.4 (Modul Laporan Eksekutif). Fokus secara murni pada pemantauan metrik, kalkulasi agregasi harian/bulanan, dan ekspor ringkasan performa tanpa terdistraksi oleh proses validasi data mentah.
 
+**Navigasi per peran** (diatur di Otorisasi Rute, `src/lib/routeAuthorization.ts`):
+
+| Peran | Item sidebar | Membuka `/` |
+|---|---|---|
+| Petugas Lapangan | Entri Eviden | dialihkan ke `/intake` |
+| Pegawai | Triase & Data Ulasan, Migrasi Data Eviden | dialihkan ke `/reviews` |
+| Manager | Laporan Eksekutif | dialihkan ke `/reports` |
+| Super Admin | Grup **Bisnis**: Beranda, Entri Eviden, Triase & Data Ulasan, Laporan Eksekutif, Migrasi Data Eviden. Grup **Sistem**: Manajemen Pengguna, Monitoring Worker, Layanan & Proses Sistem, Catatan Audit Log | Beranda |
+
+Pegawai tetap boleh membuka Monitoring Worker (`/migration/monitor`) lewat tautan di halaman Migrasi, hanya tidak muncul di sidebar.
+
+**Halaman Profil (`/profile`)**: terbuka untuk semua peran lewat tombol "Profil Saya" di footer sidebar. Pengguna dapat mengubah nama tampilan dan kata sandinya sendiri (mengganti kata sandi mengakhiri sesi di perangkat lain, sesi saat ini tetap aktif). Username, peran, dan unit penugasan hanya dapat diubah oleh Super Admin. Kedua perubahan tercatat di audit log (`AUTH_PROFILE_UPDATED`, `AUTH_PASSWORD_CHANGED`).
+
 ---
 
 #### 6. Strategi Eksekusi (Roadmap MVP)

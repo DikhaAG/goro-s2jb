@@ -119,10 +119,10 @@ describe("Task 12.1: Layer 1 Edge Proxy Penetration Test Suite", () => {
 
   describe("C. Role-Based Access Control Matrix (Defense Layer 1)", () => {
     describe("1. Petugas Lapangan (PETUGAS_LAPANGAN)", () => {
-      it("should permit access to / and /intake", async () => {
+      it("should send / to /intake and permit /intake", async () => {
         const resHome = await proxy(createRequest("/", fieldToken));
-        expect(resHome.status).toBe(200);
-        expect(resHome.headers.get("x-user-role")).toBe(Role.PETUGAS_LAPANGAN);
+        expect(resHome.status).toBe(307);
+        expect(resHome.headers.get("location")).toBe("http://localhost:3000/intake");
 
         const resIntake = await proxy(createRequest("/intake", fieldToken));
         expect(resIntake.status).toBe(200);
@@ -148,10 +148,10 @@ describe("Task 12.1: Layer 1 Edge Proxy Penetration Test Suite", () => {
     });
 
     describe("2. Pegawai Triase (PEGAWAI)", () => {
-      it("should permit access to /, /triage, and /migration", async () => {
+      it("should send / to /reviews and permit /triage and /migration", async () => {
         const resHome = await proxy(createRequest("/", operatorToken));
-        expect(resHome.status).toBe(200);
-        expect(resHome.headers.get("x-user-role")).toBe(Role.PEGAWAI);
+        expect(resHome.status).toBe(307);
+        expect(resHome.headers.get("location")).toBe("http://localhost:3000/reviews");
 
         const resTriage = await proxy(createRequest("/triage", operatorToken));
         expect(resTriage.status).toBe(200);
@@ -179,10 +179,10 @@ describe("Task 12.1: Layer 1 Edge Proxy Penetration Test Suite", () => {
     });
 
     describe("3. Manager UID (MANAGER)", () => {
-      it("should permit access to / and /reports", async () => {
+      it("should send / to /reports and permit /reports", async () => {
         const resHome = await proxy(createRequest("/", managerToken));
-        expect(resHome.status).toBe(200);
-        expect(resHome.headers.get("x-user-role")).toBe(Role.MANAGER);
+        expect(resHome.status).toBe(307);
+        expect(resHome.headers.get("location")).toBe("http://localhost:3000/reports");
 
         const resReports = await proxy(createRequest("/reports", managerToken));
         expect(resReports.status).toBe(200);
@@ -217,6 +217,7 @@ describe("Task 12.1: Layer 1 Edge Proxy Penetration Test Suite", () => {
           "/users",
           "/migration",
           "/audit-logs",
+          "/profile",
           "/unauthorized",
         ];
 
@@ -257,7 +258,7 @@ describe("Task 12.1: Layer 1 Edge Proxy Penetration Test Suite", () => {
     });
 
     it("should enrich downstream headers with verified user credentials on valid session", async () => {
-      const req = createRequest("/", fieldToken);
+      const req = createRequest("/profile", fieldToken);
       const res = await proxy(req);
 
       expect(res.status).toBe(200);

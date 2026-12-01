@@ -3,7 +3,7 @@ import { Role } from "@prisma/client";
 import { forRole } from "@/lib/routeAuthorization";
 
 describe("Task 12.5: Layer 5 UI Navigation RBAC Filter & Zero Route Leakage Test Suite", () => {
-  const getHrefs = (role: Role | null, pathname = "/") =>
+  const getHrefs = (role: Role | null, pathname = "/profile") =>
     forRole(role)
       .sidebarItems(pathname)
       .map((item) => item.href);
@@ -23,8 +23,8 @@ describe("Task 12.5: Layer 5 UI Navigation RBAC Filter & Zero Route Leakage Test
         "/intake",
         "/reviews",
         "/reports",
-        "/users",
         "/migration",
+        "/users",
         "/migration/monitor",
         "/system-processes",
         "/audit-logs",
@@ -50,41 +50,46 @@ describe("Task 12.5: Layer 5 UI Navigation RBAC Filter & Zero Route Leakage Test
       expect(forRole(undefined).sidebarItems("/")).toEqual([]);
     });
 
-    it("should return exactly 2 items for Petugas Lapangan: ['/', '/intake']", () => {
+    it("should return only Entri Eviden for Petugas Lapangan", () => {
       const hrefs = getHrefs(Role.PETUGAS_LAPANGAN);
 
-      expect(hrefs).toEqual(["/", "/intake"]);
-      expect(hrefs).not.toContain("/triage");
-      expect(hrefs).not.toContain("/reports");
-      expect(hrefs).not.toContain("/users");
-      expect(hrefs).not.toContain("/migration");
-      expect(hrefs).not.toContain("/migration/monitor");
-      expect(hrefs).not.toContain("/system-processes");
-      expect(hrefs).not.toContain("/audit-logs");
+      expect(hrefs).toEqual(["/intake"]);
     });
 
-    it("should return exactly 4 items for Pegawai Triase: ['/', '/reviews', '/migration', '/migration/monitor']", () => {
+    it("should return only Triase & Data Ulasan and Migrasi Data Eviden for Pegawai", () => {
       const hrefs = getHrefs(Role.PEGAWAI);
 
-      expect(hrefs).toEqual(["/", "/reviews", "/migration", "/migration/monitor"]);
-      expect(hrefs).not.toContain("/intake");
-      expect(hrefs).not.toContain("/reports");
-      expect(hrefs).not.toContain("/users");
-      expect(hrefs).not.toContain("/system-processes");
-      expect(hrefs).not.toContain("/audit-logs");
+      expect(hrefs).toEqual(["/reviews", "/migration"]);
+      expect(hrefs).not.toContain("/migration/monitor");
     });
 
-    it("should return exactly 2 items for Manager UID: ['/', '/reports']", () => {
-      const hrefs = getHrefs(Role.MANAGER);
+    it("should return only Laporan Eksekutif for Manager UID", () => {
+      expect(getHrefs(Role.MANAGER)).toEqual(["/reports"]);
+    });
 
-      expect(hrefs).toEqual(["/", "/reports"]);
-      expect(hrefs).not.toContain("/intake");
-      expect(hrefs).not.toContain("/triage");
-      expect(hrefs).not.toContain("/users");
-      expect(hrefs).not.toContain("/migration");
-      expect(hrefs).not.toContain("/migration/monitor");
-      expect(hrefs).not.toContain("/system-processes");
-      expect(hrefs).not.toContain("/audit-logs");
+    it("should split Super Admin items into a business group and a system group", () => {
+      const sections = forRole(Role.SUPER_ADMIN)
+        .sidebarItems("/")
+        .map((item) => [item.href, item.section]);
+
+      expect(sections).toEqual([
+        ["/", "business"],
+        ["/intake", "business"],
+        ["/reviews", "business"],
+        ["/reports", "business"],
+        ["/migration", "business"],
+        ["/users", "system"],
+        ["/migration/monitor", "system"],
+        ["/system-processes", "system"],
+        ["/audit-logs", "system"],
+      ]);
+    });
+
+    it("should keep single-module roles in the business group only", () => {
+      for (const role of [Role.PETUGAS_LAPANGAN, Role.PEGAWAI, Role.MANAGER]) {
+        const sections = new Set(forRole(role).sidebarItems("/profile").map((i) => i.section));
+        expect([...sections]).toEqual(["business"]);
+      }
     });
 
     it("should return all 9 items for Super Admin without omissions", () => {
@@ -93,8 +98,8 @@ describe("Task 12.5: Layer 5 UI Navigation RBAC Filter & Zero Route Leakage Test
         "/intake",
         "/reviews",
         "/reports",
-        "/users",
         "/migration",
+        "/users",
         "/migration/monitor",
         "/system-processes",
         "/audit-logs",
@@ -126,17 +131,21 @@ describe("Task 12.5: Layer 5 UI Navigation RBAC Filter & Zero Route Leakage Test
     });
 
     it("should prevent prefix collision between /migration and /migration/monitor", () => {
-      expect(isActive(Role.PEGAWAI, "/migration/monitor", "/migration/monitor")).toBe(true);
-      expect(isActive(Role.PEGAWAI, "/migration", "/migration/monitor")).toBe(false);
+      expect(isActive(Role.SUPER_ADMIN, "/migration/monitor", "/migration/monitor")).toBe(true);
+      expect(isActive(Role.SUPER_ADMIN, "/migration", "/migration/monitor")).toBe(false);
 
-      expect(isActive(Role.PEGAWAI, "/migration", "/migration")).toBe(true);
-      expect(isActive(Role.PEGAWAI, "/migration/monitor", "/migration")).toBe(false);
+      expect(isActive(Role.SUPER_ADMIN, "/migration", "/migration")).toBe(true);
+      expect(isActive(Role.SUPER_ADMIN, "/migration/monitor", "/migration")).toBe(false);
 
-      expect(isActive(Role.PEGAWAI, "/migration", "/migration/upload")).toBe(true);
-      expect(isActive(Role.PEGAWAI, "/migration/monitor", "/migration/upload")).toBe(false);
+      expect(isActive(Role.SUPER_ADMIN, "/migration", "/migration/upload")).toBe(true);
+      expect(isActive(Role.SUPER_ADMIN, "/migration/monitor", "/migration/upload")).toBe(false);
 
-      expect(isActive(Role.PEGAWAI, "/migration/monitor", "/migration/monitor/worker-1")).toBe(true);
-      expect(isActive(Role.PEGAWAI, "/migration", "/migration/monitor/worker-1")).toBe(false);
+      expect(isActive(Role.SUPER_ADMIN, "/migration/monitor", "/migration/monitor/worker-1")).toBe(true);
+      expect(isActive(Role.SUPER_ADMIN, "/migration", "/migration/monitor/worker-1")).toBe(false);
+    });
+
+    it("should highlight Migrasi for Pegawai on the monitor page, which has no item of its own", () => {
+      expect(isActive(Role.PEGAWAI, "/migration", "/migration/monitor")).toBe(true);
     });
 
     it("should support backward-compatible rewrite paths for legacy aliases", () => {

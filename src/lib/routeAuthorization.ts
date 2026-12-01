@@ -13,10 +13,14 @@ export type NavItemId =
   | "system-processes"
   | "audit-logs";
 
+/** "business" holds the operational modules; "system" holds infrastructure and governance tools. */
+export type NavSection = "business" | "system";
+
 export interface SidebarNavItem {
   readonly id: NavItemId;
   readonly label: string;
   readonly href: string;
+  readonly section: NavSection;
   readonly active: boolean;
 }
 
@@ -35,6 +39,9 @@ export interface RoleRoutePolicy {
 interface InternalNavSpec {
   readonly id: NavItemId;
   readonly label: string;
+  readonly section: NavSection;
+  /** Roles that see the item in the sidebar; defaults to allowedRoles. Must be a subset of it. */
+  readonly visibleTo?: readonly Role[];
 }
 
 interface InternalRouteSpec {
@@ -42,6 +49,8 @@ interface InternalRouteSpec {
   readonly exactOnly?: boolean;
   readonly group?: RouteGroup;
   readonly allowedRoles: readonly Role[];
+  /** Signed-in roles outside allowedRoles go to their own landing page instead of /unauthorized. */
+  readonly othersGoToLanding?: boolean;
   readonly aliases?: readonly string[];
   readonly nav?: InternalNavSpec;
 }
@@ -68,62 +77,74 @@ const ROUTE_SPECS: readonly InternalRouteSpec[] = Object.freeze([
   {
     canonicalPath: "/",
     exactOnly: true,
-    allowedRoles: ALL_OPERATIONAL_ROLES,
-    nav: { id: "home", label: "Beranda" },
+    allowedRoles: [Role.SUPER_ADMIN],
+    othersGoToLanding: true,
+    nav: { id: "home", label: "Beranda", section: "business" },
   },
   {
     canonicalPath: "/intake",
     group: "field",
     allowedRoles: [Role.PETUGAS_LAPANGAN, Role.SUPER_ADMIN],
-    nav: { id: "intake", label: "Entri Eviden" },
+    nav: { id: "intake", label: "Entri Eviden", section: "business" },
   },
   {
     canonicalPath: "/reviews",
     group: "operator",
     allowedRoles: [Role.PEGAWAI, Role.SUPER_ADMIN],
     aliases: ["/operator/triage", "/triage"],
-    nav: { id: "reviews", label: "Triase & Data Ulasan" },
+    nav: { id: "reviews", label: "Triase & Data Ulasan", section: "business" },
   },
   {
     canonicalPath: "/reports",
     group: "manager",
     allowedRoles: [Role.MANAGER, Role.SUPER_ADMIN],
     aliases: ["/manager/reports"],
-    nav: { id: "reports", label: "Laporan Eksekutif" },
-  },
-  {
-    canonicalPath: "/users",
-    group: "admin",
-    allowedRoles: [Role.SUPER_ADMIN],
-    aliases: ["/admin/users"],
-    nav: { id: "users", label: "Manajemen Pengguna" },
+    nav: { id: "reports", label: "Laporan Eksekutif", section: "business" },
   },
   {
     canonicalPath: "/migration",
     group: "operator",
     allowedRoles: [Role.PEGAWAI, Role.SUPER_ADMIN],
     aliases: ["/admin/migration"],
-    nav: { id: "migration", label: "Migrasi Data Eviden" },
+    nav: { id: "migration", label: "Migrasi Data Eviden", section: "business" },
   },
   {
+    canonicalPath: "/users",
+    group: "admin",
+    allowedRoles: [Role.SUPER_ADMIN],
+    aliases: ["/admin/users"],
+    nav: { id: "users", label: "Manajemen Pengguna", section: "system" },
+  },
+  {
+    // Pegawai keep access (the Migrasi page links here) but not a sidebar entry.
     canonicalPath: "/migration/monitor",
     group: "operator",
     allowedRoles: [Role.PEGAWAI, Role.SUPER_ADMIN],
-    nav: { id: "migration-monitor", label: "Monitoring Worker" },
+    nav: {
+      id: "migration-monitor",
+      label: "Monitoring Worker",
+      section: "system",
+      visibleTo: [Role.SUPER_ADMIN],
+    },
   },
   {
     canonicalPath: "/system-processes",
     group: "admin",
     allowedRoles: [Role.SUPER_ADMIN],
     aliases: ["/admin/system-processes"],
-    nav: { id: "system-processes", label: "Layanan & Proses Sistem" },
+    nav: { id: "system-processes", label: "Layanan & Proses Sistem", section: "system" },
   },
   {
     canonicalPath: "/audit-logs",
     group: "admin",
     allowedRoles: [Role.SUPER_ADMIN],
     aliases: ["/admin/audit-logs"],
-    nav: { id: "audit-logs", label: "Catatan Audit Log" },
+    nav: { id: "audit-logs", label: "Catatan Audit Log", section: "system" },
+  },
+  {
+    // Reached from the sidebar footer, so it carries no nav entry.
+    canonicalPath: "/profile",
+    allowedRoles: ALL_OPERATIONAL_ROLES,
   },
 ]);
 
@@ -162,6 +183,15 @@ function assertPolicyInvariants(): void {
   for (const alias of aliasSet) {
     if (canonicalSet.has(alias)) {
       throw new Error(`Otorisasi Rute: alias collides with canonical path ${alias}`);
+    }
+  }
+
+  for (const spec of ROUTE_SPECS) {
+    const hidden = spec.nav?.visibleTo?.find((role) => !spec.allowedRoles.includes(role));
+    if (hidden) {
+      throw new Error(
+        `Otorisasi Rute: ${spec.canonicalPath} shows a nav item to ${hidden}, who cannot visit it`
+      );
     }
   }
 
@@ -325,6 +355,9 @@ export async function authorizeProxy<TUser extends { role: Role }>(
   }
 
   if (!spec.allowedRoles.includes(user.role)) {
+    if (spec.othersGoToLanding) {
+      return { kind: "redirect", to: ROLE_LANDING_PATH[user.role] };
+    }
     const required = primaryRequiredRole(spec.allowedRoles);
     return {
       kind: "redirect",
@@ -427,7 +460,7 @@ export function forRole(role: Role | null | undefined): RoleRoutePolicy {
 
     const visibleSpecs = ROUTE_SPECS.filter(
       (spec): spec is InternalRouteSpec & { nav: InternalNavSpec } =>
-        Boolean(spec.nav) && spec.allowedRoles.includes(validRole)
+        Boolean(spec.nav) && (spec.nav?.visibleTo ?? spec.allowedRoles).includes(validRole)
     );
 
     const normalizedCurrent = normalizePathname(currentPathname);
@@ -452,6 +485,7 @@ export function forRole(role: Role | null | undefined): RoleRoutePolicy {
       id: spec.nav.id,
       label: spec.nav.label,
       href: spec.canonicalPath,
+      section: spec.nav.section,
       active: spec.canonicalPath === activeHref,
     }));
   }

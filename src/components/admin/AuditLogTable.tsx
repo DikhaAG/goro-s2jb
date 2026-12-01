@@ -45,6 +45,10 @@ export function AuditLogTable() {
         return "Login Gagal";
       case "AUTH_LOGOUT":
         return "Sesi Berakhir";
+      case "AUTH_PROFILE_UPDATED":
+        return "Profil Diperbarui";
+      case "AUTH_PASSWORD_CHANGED":
+        return "Ganti Kata Sandi";
       case "TRIAGE_APPROVE":
         return "Triase Disetujui";
       case "TRIAGE_REJECT":
@@ -111,6 +115,8 @@ export function AuditLogTable() {
               <option value="">Semua Tindakan</option>
               <option value="AUTH_LOGIN_SUCCESS">Login Berhasil</option>
               <option value="AUTH_LOGIN_FAILED">Login Gagal</option>
+              <option value="AUTH_PROFILE_UPDATED">Profil Diperbarui</option>
+              <option value="AUTH_PASSWORD_CHANGED">Ganti Kata Sandi</option>
               <option value="TRIAGE_APPROVE">Triase Disetujui</option>
               <option value="TRIAGE_REJECT">Triase Ditolak</option>
               <option value="USER_CREATE">Buat Pengguna</option>

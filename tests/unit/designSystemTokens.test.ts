@@ -53,20 +53,16 @@ describe("Design System & Antislop Compliance", () => {
   });
 
   it("verifies RBAC menu items permissions in Otorisasi Rute specification", () => {
-    expect(forRole(Role.PETUGAS_LAPANGAN).sidebarItems("/").map((i) => i.href)).toEqual([
-      "/",
+    expect(forRole(Role.PETUGAS_LAPANGAN).sidebarItems("/intake").map((i) => i.href)).toEqual([
       "/intake",
     ]);
 
-    expect(forRole(Role.PEGAWAI).sidebarItems("/").map((i) => i.href)).toEqual([
-      "/",
+    expect(forRole(Role.PEGAWAI).sidebarItems("/reviews").map((i) => i.href)).toEqual([
       "/reviews",
       "/migration",
-      "/migration/monitor",
     ]);
 
-    expect(forRole(Role.MANAGER).sidebarItems("/").map((i) => i.href)).toEqual([
-      "/",
+    expect(forRole(Role.MANAGER).sidebarItems("/reports").map((i) => i.href)).toEqual([
       "/reports",
     ]);
 
@@ -77,8 +73,8 @@ describe("Design System & Antislop Compliance", () => {
       "/intake",
       "/reviews",
       "/reports",
-      "/users",
       "/migration",
+      "/users",
       "/migration/monitor",
       "/system-processes",
       "/audit-logs",

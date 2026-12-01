@@ -153,6 +153,31 @@ describe("Otorisasi Rute (src/lib/routeAuthorization.ts)", () => {
       });
     });
 
+    it("sends each non-admin role from / straight to its own module", async () => {
+      const expectations = [
+        { role: Role.PETUGAS_LAPANGAN, to: "/intake" },
+        { role: Role.PEGAWAI, to: "/reviews" },
+        { role: Role.MANAGER, to: "/reports" },
+      ];
+      for (const { role, to } of expectations) {
+        expect(await authorizeProxy("/", () => userFor(role))).toEqual({ kind: "redirect", to });
+      }
+
+      const admin = userFor(Role.SUPER_ADMIN);
+      expect(await authorizeProxy("/", () => admin)).toEqual({ kind: "allow", user: admin });
+    });
+
+    it("lets every signed-in role open /profile and sends visitors to sign in first", async () => {
+      for (const role of Object.values(Role)) {
+        const user = userFor(role);
+        expect(await authorizeProxy("/profile", () => user)).toEqual({ kind: "allow", user });
+      }
+      expect(await authorizeProxy("/profile", () => null)).toEqual({
+        kind: "redirect",
+        to: "/login?redirect=%2Fprofile",
+      });
+    });
+
     it("preserves requested path and query in ?redirect= for unauthenticated visitors", async () => {
       expect(await authorizeProxy("/", () => null)).toEqual({
         kind: "redirect",
@@ -185,6 +210,14 @@ describe("Otorisasi Rute (src/lib/routeAuthorization.ts)", () => {
       expect(forRole(Role.SUPER_ADMIN).canVisit("/system-processes")).toBe(true);
       expect(forRole(Role.SUPER_ADMIN).canVisit("/unknown-route")).toBe(false);
       expect(forRole(Role.SUPER_ADMIN).canVisit("/users/../secret")).toBe(false);
+
+      expect(forRole(Role.SUPER_ADMIN).canVisit("/")).toBe(true);
+      for (const role of [Role.PETUGAS_LAPANGAN, Role.PEGAWAI, Role.MANAGER]) {
+        expect(forRole(role).canVisit("/")).toBe(false);
+        expect(forRole(role).canVisit("/profile")).toBe(true);
+      }
+      expect(forRole(Role.SUPER_ADMIN).canVisit("/profile")).toBe(true);
+      expect(forRole(Role.PEGAWAI).canVisit("/migration/monitor")).toBe(true);
     });
 
     it("resolves safe post-login landing and rejects open redirects or forbidden targets", () => {
@@ -211,26 +244,17 @@ describe("Otorisasi Rute (src/lib/routeAuthorization.ts)", () => {
       expect(forRole(null).sidebarItems("/")).toEqual([]);
 
       expect(forRole(Role.PETUGAS_LAPANGAN).sidebarItems("/intake").map((i) => i.href)).toEqual([
-        "/",
         "/intake",
       ]);
 
       const operatorItems = forRole(Role.PEGAWAI).sidebarItems("/admin/migration/monitor");
-      expect(operatorItems.map((i) => i.href)).toEqual([
-        "/",
-        "/reviews",
-        "/migration",
-        "/migration/monitor",
-      ]);
-      expect(operatorItems.find((i) => i.href === "/migration")?.active).toBe(false);
-      expect(operatorItems.find((i) => i.href === "/migration/monitor")?.active).toBe(true);
+      expect(operatorItems.map((i) => i.href)).toEqual(["/reviews", "/migration"]);
+      expect(operatorItems.find((i) => i.href === "/migration")?.active).toBe(true);
 
       const triageItems = forRole(Role.PEGAWAI).sidebarItems("/triage/123");
       expect(triageItems.find((i) => i.href === "/reviews")?.active).toBe(true);
-      expect(triageItems.find((i) => i.href === "/")?.active).toBe(false);
 
       expect(forRole(Role.MANAGER).sidebarItems("/reports").map((i) => i.href)).toEqual([
-        "/",
         "/reports",
       ]);
 
@@ -239,8 +263,8 @@ describe("Otorisasi Rute (src/lib/routeAuthorization.ts)", () => {
         "/intake",
         "/reviews",
         "/reports",
-        "/users",
         "/migration",
+        "/users",
         "/migration/monitor",
         "/system-processes",
         "/audit-logs",

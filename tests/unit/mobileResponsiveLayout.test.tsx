@@ -89,6 +89,17 @@ describe("Mobile responsive & layout regression guards", () => {
     expect(html).toContain("Keluar dari Sesi");
   });
 
+  it("links the sidebar footer to /profile and splits Super Admin nav into Bisnis and Sistem groups", () => {
+    const html = renderToStaticMarkup(<GlobalSidebar onClose={vi.fn()} className="w-full" />);
+
+    expect(html).toMatch(/<a href="\/profile"[^>]*>.*Profil Saya/);
+    expect(html).toContain('aria-labelledby="nav-section-business"');
+    expect(html).toContain('aria-labelledby="nav-section-system"');
+    expect(html.indexOf(">Bisnis<")).toBeLessThan(html.indexOf(">Sistem<"));
+    expect(html.indexOf("Migrasi Data Eviden")).toBeLessThan(html.indexOf(">Sistem<"));
+    expect(html.indexOf("Monitoring Worker")).toBeGreaterThan(html.indexOf(">Sistem<"));
+  });
+
   it("prevents ReviewsDashboard header title crush and button clipping across tablet/laptop widths", () => {
     const html = renderToStaticMarkup(
       <NuqsTestingAdapter>

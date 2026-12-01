@@ -102,14 +102,14 @@ describe("Comprehensive Defense-in-Depth RBAC Penetration Matrix (Task 10)", () 
       }
     });
 
-    it("should ENFORCE RBAC on Petugas Lapangan: permit /, /intake; reject /triage, /reports, /admin", async () => {
-      // 1. Root /
+    it("should ENFORCE RBAC on Petugas Lapangan: send / to /intake, permit /intake; reject /triage, /reports, /admin", async () => {
+      // 1. Root / is Super Admin only; Petugas Lapangan land on their module instead
       const reqRoot = new NextRequest("http://localhost:3000/", {
         headers: { cookie: `${SESSION_COOKIE_NAME}=${fieldToken}` },
       });
       const resRoot = await proxy(reqRoot);
-      expect(resRoot.status).toBe(200);
-      expect(resRoot.headers.get("x-user-role")).toBe("PETUGAS_LAPANGAN");
+      expect(resRoot.status).toBe(307);
+      expect(resRoot.headers.get("location")).toBe("http://localhost:3000/intake");
 
       // 2. /intake
       const reqIntake = new NextRequest("http://localhost:3000/intake", {
