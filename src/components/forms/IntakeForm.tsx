@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import {
   useController,
   useForm,
@@ -27,8 +27,13 @@ import {
   Loader2,
   X,
   Zap,
+  Building2,
 } from "lucide-react";
-import { intakeReviewSchema, type IntakeReviewInput } from "@/lib/validators/intake";
+import {
+  intakeFormSchema,
+  type intakeReviewSchema,
+  type IntakeReviewInput,
+} from "@/lib/validators/intake";
 import {
   normalizeEvidenceImageFile,
   type NormalizedEvidenceImage,
@@ -49,7 +54,14 @@ type SuccessInfo = {
   latencyMs: number;
 };
 
-const intakeResolver = zodResolver(intakeReviewSchema);
+/**
+ * Where the review is filed. "assigned": a Petugas Lapangan's own unit, filled in by the server.
+ * "missing": a Petugas Lapangan whose account has no unit yet. "choose": Super Admin picks one.
+ */
+export type IntakeUnit =
+  | { mode: "assigned"; up3Name: string; ulpName: string }
+  | { mode: "missing" }
+  | { mode: "choose" };
 
 function formatFileSizeKb(bytes: number): string {
   if (bytes >= 1024 * 1024) {
@@ -101,7 +113,7 @@ function FieldError({ message }: { message?: string }) {
   return <p className="text-[11px] text-[#b91c1c] font-medium mt-1">{message}</p>;
 }
 
-export function IntakeForm() {
+export function IntakeForm({ unit }: { unit: IntakeUnit }) {
   const versionsQuery = trpc.master.getVersions.useQuery();
   const submitMutation = trpc.intake.submitReview.useMutation();
   const latestVersionId = versionsQuery.data?.[0]?.id ?? "";
@@ -117,7 +129,7 @@ export function IntakeForm() {
     clearErrors,
     formState: { errors, isSubmitting, isSubmitSuccessful },
   } = useForm<IntakeFormValues, unknown, IntakeReviewInput>({
-    resolver: intakeResolver,
+    resolver: useMemo(() => zodResolver(intakeFormSchema(unit.mode === "choose")), [unit.mode]),
     defaultValues: buildDefaultValues(latestVersionId),
   });
 
@@ -165,6 +177,7 @@ export function IntakeForm() {
   };
 
   const isBusy = isSubmitting || isProcessingImage;
+  const cannotSubmit = unit.mode === "missing";
   const serverError = errors.root?.serverError?.message;
 
   return (
@@ -224,8 +237,12 @@ export function IntakeForm() {
             </div>
           )}
 
-          {/* 1. Cascading Unit Selection */}
-          <UnitFields control={control} />
+          {/* 1. Unit: the officer's own, or picked by Super Admin */}
+          {unit.mode === "choose" ? (
+            <UnitFields control={control} />
+          ) : (
+            <AssignedUnit unit={unit} />
+          )}
 
           {/* 2. Reviewer Name & Entry Date */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -358,7 +375,7 @@ export function IntakeForm() {
 
           <button
             type="submit"
-            disabled={isBusy}
+            disabled={isBusy || cannotSubmit}
             className="w-full sm:w-auto min-w-[220px] px-5 py-2.5 rounded-xl bg-[#006877] hover:bg-[#004e5a] text-white min-h-[44px] text-xs font-bold shadow-xs flex items-center justify-center gap-2 transition-all focus-utility-ring cursor-pointer disabled:opacity-50"
           >
             {isSubmitting ? (
@@ -379,14 +396,54 @@ export function IntakeForm() {
   );
 }
 
+function AssignedUnit({ unit }: { unit: Exclude<IntakeUnit, { mode: "choose" }> }) {
+  if (unit.mode === "missing") {
+    return (
+      <div
+        role="alert"
+        className="p-4 rounded-2xl bg-[#fff7ed] border border-[#fed7aa] text-[#b45309] flex items-start gap-3"
+      >
+        <AlertTriangle className="w-5 h-5 text-[#f97316] shrink-0 mt-0.5" />
+        <div className="text-xs">
+          <div className="font-bold text-sm">Akun Anda belum punya unit penugasan</div>
+          <p className="mt-0.5">
+            Eviden belum bisa dikirim. Hubungi Super Admin untuk menautkan akun Anda ke UP3 dan ULP.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <p
+        id="assignedUnitLabel"
+        className="text-[11px] font-bold text-[#475569] uppercase tracking-wider flex items-center gap-1.5"
+      >
+        <Building2 className="w-3.5 h-3.5 text-[#006877]" aria-hidden />
+        <span>Unit Penugasan</span>
+      </p>
+      <p
+        aria-labelledby="assignedUnitLabel"
+        className="flex min-h-[44px] w-full items-center rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] px-3.5 py-2.5 text-xs sm:text-sm text-[#0f172a]"
+      >
+        {unit.up3Name} • {unit.ulpName}
+      </p>
+      <p className="text-[11px] text-[#475569]">
+        Diambil dari akun Anda. Hubungi Super Admin bila unit ini salah.
+      </p>
+    </div>
+  );
+}
+
 function UnitFields({ control }: { control: IntakeFormControl }) {
   const { field: up3, fieldState: up3State } = useController({ control, name: "up3Id" });
   const { field: ulp, fieldState: ulpState } = useController({ control, name: "ulpId" });
 
   return (
     <CascadingUnitSelect
-      selectedUp3Id={up3.value}
-      selectedUlpId={ulp.value}
+      selectedUp3Id={up3.value ?? ""}
+      selectedUlpId={ulp.value ?? ""}
       onUp3Change={up3.onChange}
       onUlpChange={ulp.onChange}
       errors={{

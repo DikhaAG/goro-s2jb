@@ -1,9 +1,12 @@
 import React from "react";
 import Link from "next/link";
-import { IntakeForm } from "@/components/forms/IntakeForm";
+import { Role } from "@prisma/client";
+import { IntakeForm, type IntakeUnit } from "@/components/forms/IntakeForm";
 import { Zap, Smartphone, CheckCircle2, ArrowLeft } from "lucide-react";
 import { getServerSession } from "@/lib/server-auth";
 import { forRole } from "@/lib/routeAuthorization";
+import prisma from "@/lib/prisma";
+import { findUnitNames } from "@/server/services/unitHierarchy";
 
 export const metadata = {
   title: "Entri Eviden | GORO S2JB 2026",
@@ -14,6 +17,13 @@ export default async function IntakePage() {
   const user = await getServerSession();
   // Beranda is Super Admin only; for Petugas Lapangan this page is home already.
   const canOpenBeranda = forRole(user?.role).canVisit("/");
+
+  // Petugas Lapangan file under the unit on their account; only Super Admin picks one.
+  let unit: IntakeUnit = { mode: "choose" };
+  if (user?.role === Role.PETUGAS_LAPANGAN) {
+    const names = await findUnitNames(prisma, user.up3Id, user.ulpId);
+    unit = names ? { mode: "assigned", ...names } : { mode: "missing" };
+  }
 
   return (
     <div className="flex-1 w-full max-w-4xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
@@ -65,7 +75,7 @@ export default async function IntakePage() {
       </div>
 
       {/* Form Component */}
-      <IntakeForm />
+      <IntakeForm unit={unit} />
     </div>
   );
 }

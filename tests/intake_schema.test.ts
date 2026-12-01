@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { intakeReviewSchema, MAX_FILE_SIZE_BYTES } from "@/lib/validators/intake";
+import { intakeFormSchema, intakeReviewSchema, MAX_FILE_SIZE_BYTES } from "@/lib/validators/intake";
 
 describe("Intake Form Validation Schema (src/lib/validators/intake.ts)", () => {
   const validPayload = {
@@ -28,7 +28,7 @@ describe("Intake Form Validation Schema (src/lib/validators/intake.ts)", () => {
       evidenceImageBase64: "",
     };
 
-    const result = intakeReviewSchema.safeParse(emptyPayload);
+    const result = intakeFormSchema(true).safeParse(emptyPayload);
     expect(result.success).toBe(false);
 
     if (!result.success) {
@@ -39,6 +39,14 @@ describe("Intake Form Validation Schema (src/lib/validators/intake.ts)", () => {
       expect(fieldErrors).toContain("appVersionId");
       expect(fieldErrors).toContain("evidenceImageBase64");
     }
+  });
+
+  it("lets a Petugas Lapangan submit without a unit: the server uses the one on their account", () => {
+    const withoutUnit = { ...validPayload, up3Id: undefined, ulpId: undefined };
+
+    expect(intakeReviewSchema.safeParse(withoutUnit).success).toBe(true);
+    expect(intakeFormSchema(false).safeParse(withoutUnit).success).toBe(true);
+    expect(intakeFormSchema(true).safeParse(withoutUnit).success).toBe(false);
   });
 
   it("drops a client entry date: the server stamps it when the entry arrives", () => {

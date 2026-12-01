@@ -44,7 +44,9 @@ afterEach(() => {
 
 describe("IntakeForm mobile camera & gallery capture", () => {
   it("renders separate camera (capture=environment) and gallery (no capture) inputs with 44px buttons", () => {
-    const html = renderToStaticMarkup(<IntakeForm />);
+    const html = renderToStaticMarkup(
+      <IntakeForm unit={{ mode: "assigned", up3Name: "UP3 PALEMBANG", ulpName: "ULP RIVAI" }} />
+    );
 
     expect(html).toContain("Eviden Ulasan (Foto Kamera Langsung / Tangkapan Layar)");
     expect(html).toContain("Ambil Foto Kamera");
@@ -63,6 +65,35 @@ describe("IntakeForm mobile camera & gallery capture", () => {
     );
     // Comply with no-em-dash UI rule
     expect(html).not.toContain("\u2014");
+  });
+});
+
+describe("IntakeForm unit section", () => {
+  it("shows a Petugas Lapangan their own unit read-only, with no UP3/ULP selects", () => {
+    const html = renderToStaticMarkup(
+      <IntakeForm unit={{ mode: "assigned", up3Name: "UP3 PALEMBANG", ulpName: "ULP RIVAI" }} />
+    );
+
+    expect(html).toContain("Unit Penugasan");
+    expect(html).toContain("UP3 PALEMBANG • ULP RIVAI");
+    expect(html).not.toContain('id="up3Select"');
+    expect(html).not.toContain('id="ulpSelect"');
+  });
+
+  it("blocks submission and says why when a Petugas Lapangan has no unit yet", () => {
+    const html = renderToStaticMarkup(<IntakeForm unit={{ mode: "missing" }} />);
+
+    expect(html).toContain("Akun Anda belum punya unit penugasan");
+    expect(html).toMatch(/<button type="submit"[^>]*disabled=""/);
+    expect(html).not.toContain('id="up3Select"');
+  });
+
+  it("keeps the UP3/ULP selects for Super Admin, who has no unit of their own", () => {
+    const html = renderToStaticMarkup(<IntakeForm unit={{ mode: "choose" }} />);
+
+    expect(html).toContain('id="up3Select"');
+    expect(html).toContain('id="ulpSelect"');
+    expect(html).not.toContain("Unit Penugasan");
   });
 });
 

@@ -4,8 +4,9 @@ export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 export const intakeReviewSchema = z.object({
-  up3Id: z.string().min(1, "UP3 wajib dipilih"),
-  ulpId: z.string().min(1, "ULP wajib dipilih"),
+  // Optional here: the server files a Petugas Lapangan under their own unit and ignores these.
+  up3Id: z.string().trim().optional(),
+  ulpId: z.string().trim().optional(),
   playstoreReviewerName: z
     .string()
     .trim()
@@ -40,3 +41,15 @@ export const intakeReviewSchema = z.object({
 });
 
 export type IntakeReviewInput = z.infer<typeof intakeReviewSchema>;
+
+/**
+ * The intake form's schema; roles that pick a unit themselves must fill both selects.
+ * Extending (not refining) reports the unit errors in the same pass as the other fields.
+ */
+export function intakeFormSchema(requireUnit: boolean) {
+  if (!requireUnit) return intakeReviewSchema;
+  return intakeReviewSchema.extend({
+    up3Id: z.string().trim().min(1, "UP3 wajib dipilih"),
+    ulpId: z.string().trim().min(1, "ULP wajib dipilih"),
+  });
+}

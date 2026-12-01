@@ -30,6 +30,14 @@ function toTrpcError(rejection: IntakeRejection): TRPCError {
         code: "BAD_REQUEST",
         message: "ULP yang dipilih tidak berada di bawah UP3 terkait.",
       });
+    case "officer-unit-missing":
+      return new TRPCError({
+        code: "BAD_REQUEST",
+        message:
+          "Akun Anda belum ditautkan ke UP3 dan ULP. Hubungi Super Admin untuk mengatur unit penugasan.",
+      });
+    case "unit-required":
+      return new TRPCError({ code: "BAD_REQUEST", message: "UP3 dan ULP wajib dipilih." });
     case "queue-unavailable":
       console.error("Pengumpulan Eviden: Verifikasi Eviden could not be queued:", rejection.cause);
       return new TRPCError({

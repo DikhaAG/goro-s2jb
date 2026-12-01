@@ -2,12 +2,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { Role } from "@prisma/client";
 import { createEvidenceIntake, type EvidenceSubmission } from "@/server/services/evidenceIntake";
 
 const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
 
-const officer = { id: "usr_field_01", up3Id: "up3_plg", ulpId: "ulp_riv" };
+const officer = { id: "usr_field_01", role: Role.PETUGAS_LAPANGAN, up3Id: "up3_plg", ulpId: "ulp_riv" };
+const superAdmin = { id: "usr_admin_01", role: Role.SUPER_ADMIN, up3Id: null, ulpId: null };
 // 27 Nov 2026, 01:30 WIB, which is still the 26th in UTC.
 const RECEIVED_AT = new Date("2026-11-26T18:30:00.000Z");
 
@@ -118,10 +120,57 @@ describe("Pengumpulan Eviden (evidenceIntake.submit)", () => {
     expect(prisma.ratingReview.create).not.toHaveBeenCalled();
   });
 
+  it("files a Petugas Lapangan's review under their own unit, ignoring a unit sent by the client", async () => {
+    const result = await intake().submit(officer, submission({ up3Id: "up3_other", ulpId: "ulp_other" }));
+
+    expect(result.ok).toBe(true);
+    expect(prisma.uLP.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "ulp_riv", up3Id: "up3_plg" } })
+    );
+    expect(prisma.ratingReview.create.mock.calls[0][0].data).toMatchObject({
+      up3Id: "up3_plg",
+      ulpId: "ulp_riv",
+    });
+  });
+
+  it("accepts a Petugas Lapangan submission that sends no unit at all", async () => {
+    const result = await intake().submit(officer, submission({ up3Id: undefined, ulpId: undefined }));
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects a Petugas Lapangan without a unit on their account as officer-unit-missing", async () => {
+    const unassigned = { ...officer, up3Id: null, ulpId: null };
+
+    const result = await intake().submit(unassigned, submission());
+
+    expect(result).toEqual({ ok: false, reason: "officer-unit-missing" });
+    expect(listStoredFiles(storageRoot)).toEqual([]);
+    expect(prisma.ratingReview.create).not.toHaveBeenCalled();
+  });
+
+  it("files a Super Admin's review under the unit they picked", async () => {
+    const result = await intake().submit(superAdmin, submission({ up3Id: "up3_jmb", ulpId: "ulp_jmb" }));
+
+    expect(result.ok).toBe(true);
+    expect(prisma.ratingReview.create.mock.calls[0][0].data).toMatchObject({
+      up3Id: "up3_jmb",
+      ulpId: "ulp_jmb",
+      submittedById: "usr_admin_01",
+    });
+  });
+
+  it("rejects a Super Admin submission without a unit as unit-required", async () => {
+    const result = await intake().submit(superAdmin, submission({ up3Id: "", ulpId: undefined }));
+
+    expect(result).toEqual({ ok: false, reason: "unit-required" });
+    expect(prisma.ratingReview.create).not.toHaveBeenCalled();
+  });
+
   it("rejects a ULP that does not sit under the chosen UP3 as invalid-unit-pair", async () => {
     prisma.uLP.findFirst.mockResolvedValue(null);
 
-    const result = await intake().submit(officer, submission({ up3Id: "up3_plg", ulpId: "ulp_under_other_up3" }));
+    const result = await intake().submit(superAdmin, submission({ up3Id: "up3_plg", ulpId: "ulp_under_other_up3" }));
 
     expect(result).toEqual({ ok: false, reason: "invalid-unit-pair" });
     expect(prisma.uLP.findFirst).toHaveBeenCalledWith(

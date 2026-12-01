@@ -1,4 +1,4 @@
-import { ReviewSource, type PrismaClient } from "@prisma/client";
+import { ReviewSource, Role, type PrismaClient } from "@prisma/client";
 import { detectImageMimeFromBuffer } from "./evidenceAcquisition";
 import { enqueueEvidenceVerification } from "./evidenceVerification";
 import { isValidUnitPair } from "./unitHierarchy";
@@ -8,13 +8,15 @@ import { wibDateOf } from "@/lib/wibDate";
 
 export interface IntakeOfficer {
   id: string;
+  role: Role;
   up3Id?: string | null;
   ulpId?: string | null;
 }
 
 export interface EvidenceSubmission {
-  up3Id: string;
-  ulpId: string;
+  /** Read only for roles without an assigned unit; a Petugas Lapangan always files under their own. */
+  up3Id?: string;
+  ulpId?: string;
   playstoreReviewerName: string;
   appVersionId: string;
   originalReviewerName?: string;
@@ -27,6 +29,10 @@ export type IntakeRejection =
   | { ok: false; reason: "quota-exceeded"; retryAfterSeconds: number }
   | { ok: false; reason: "invalid-file" }
   | { ok: false; reason: "invalid-unit-pair" }
+  /** A Petugas Lapangan whose account has no UP3/ULP yet. */
+  | { ok: false; reason: "officer-unit-missing" }
+  /** Any other role sent no UP3/ULP. */
+  | { ok: false; reason: "unit-required" }
   /** `cause` is for server logs only. It carries infrastructure detail that officers must not see. */
   | { ok: false; reason: "queue-unavailable"; cause: unknown };
 
@@ -44,6 +50,23 @@ export interface EvidenceIntakeDeps {
  * Pengumpulan Eviden: accepts or rejects an Eviden Ulasan submitted by a Petugas Lapangan.
  * The entry date is the moment the server receives the entry, never a date the client sends.
  */
+type UnitChoice = { up3Id: string; ulpId: string };
+
+/** The unit a review is filed under: the officer's own for Petugas Lapangan, never a client choice. */
+function unitFor(
+  officer: IntakeOfficer,
+  input: EvidenceSubmission
+): UnitChoice | { reason: "officer-unit-missing" | "unit-required" } {
+  if (officer.role === Role.PETUGAS_LAPANGAN) {
+    return officer.up3Id && officer.ulpId
+      ? { up3Id: officer.up3Id, ulpId: officer.ulpId }
+      : { reason: "officer-unit-missing" };
+  }
+  return input.up3Id && input.ulpId
+    ? { up3Id: input.up3Id, ulpId: input.ulpId }
+    : { reason: "unit-required" };
+}
+
 export function createEvidenceIntake(deps: EvidenceIntakeDeps) {
   const {
     prisma,
@@ -70,7 +93,9 @@ export function createEvidenceIntake(deps: EvidenceIntakeDeps) {
       const mime = detectEvidenceType(input.evidence);
       if (!mime) return { ok: false, reason: "invalid-file" };
 
-      if (!(await isValidUnitPair(prisma, input.up3Id, input.ulpId))) {
+      const unit = unitFor(officer, input);
+      if ("reason" in unit) return { ok: false, reason: unit.reason };
+      if (!(await isValidUnitPair(prisma, unit.up3Id, unit.ulpId))) {
         return { ok: false, reason: "invalid-unit-pair" };
       }
 
@@ -82,8 +107,8 @@ export function createEvidenceIntake(deps: EvidenceIntakeDeps) {
         review = await prisma.ratingReview.create({
           data: {
             timestamp: receivedAt,
-            up3Id: input.up3Id,
-            ulpId: input.ulpId,
+            up3Id: unit.up3Id,
+            ulpId: unit.ulpId,
             playstoreReviewerName: input.playstoreReviewerName,
             entryDate: receivedAt,
             evidenceImagePath: evidencePath,
