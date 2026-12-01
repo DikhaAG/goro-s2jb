@@ -123,16 +123,11 @@ const ROUTE_SPECS: readonly InternalRouteSpec[] = Object.freeze([
     nav: { id: "units", label: "Manajemen Unit", section: "system" },
   },
   {
-    // Pegawai keep access (the Migrasi page links here) but not a sidebar entry.
+    // Lives in the (admin) route group although its URL sits under /migration.
     canonicalPath: "/migration/monitor",
-    group: "operator",
-    allowedRoles: [Role.PEGAWAI, Role.SUPER_ADMIN],
-    nav: {
-      id: "migration-monitor",
-      label: "Monitoring Worker",
-      section: "system",
-      visibleTo: [Role.SUPER_ADMIN],
-    },
+    group: "admin",
+    allowedRoles: [Role.SUPER_ADMIN],
+    nav: { id: "migration-monitor", label: "Monitoring Worker", section: "system" },
   },
   {
     canonicalPath: "/system-processes",

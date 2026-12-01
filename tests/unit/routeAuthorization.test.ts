@@ -58,6 +58,13 @@ describe("Otorisasi Rute (src/lib/routeAuthorization.ts)", () => {
         await authorizeProxy("/login", () => userFor(Role.PEGAWAI), "?redirect=%2Fmigration%2Fmonitor")
       ).toEqual({
         kind: "redirect",
+        to: "/reviews",
+      });
+
+      expect(
+        await authorizeProxy("/login", () => userFor(Role.SUPER_ADMIN), "?redirect=%2Fmigration%2Fmonitor")
+      ).toEqual({
+        kind: "redirect",
         to: "/migration/monitor",
       });
 
@@ -66,6 +73,24 @@ describe("Otorisasi Rute (src/lib/routeAuthorization.ts)", () => {
       ).toEqual({
         kind: "redirect",
         to: "/intake",
+      });
+    });
+
+    it("sends Pegawai away from /migration/monitor while /migration stays open to them", async () => {
+      for (const role of [Role.PETUGAS_LAPANGAN, Role.PEGAWAI, Role.MANAGER]) {
+        for (const path of ["/migration/monitor", "/admin/migration/monitor"]) {
+          expect(await authorizeProxy(path, () => userFor(role))).toEqual({
+            kind: "redirect",
+            to: "/unauthorized?required=SUPER_ADMIN",
+          });
+        }
+      }
+
+      expect(await authorizeProxy("/migration", () => userFor(Role.PEGAWAI))).toMatchObject({
+        kind: "allow",
+      });
+      expect(await authorizeProxy("/migration/monitor", () => userFor(Role.SUPER_ADMIN))).toMatchObject({
+        kind: "allow",
       });
     });
 
@@ -130,9 +155,9 @@ describe("Otorisasi Rute (src/lib/routeAuthorization.ts)", () => {
         user: admin,
         rewriteTo: "/users",
       });
-      expect(await authorizeProxy("/admin/migration/monitor", () => operator)).toEqual({
+      expect(await authorizeProxy("/admin/migration/monitor", () => admin)).toEqual({
         kind: "allow",
-        user: operator,
+        user: admin,
         rewriteTo: "/migration/monitor",
       });
       expect(await authorizeProxy("/admin/audit-logs", () => admin)).toEqual({
@@ -217,7 +242,10 @@ describe("Otorisasi Rute (src/lib/routeAuthorization.ts)", () => {
         expect(forRole(role).canVisit("/profile")).toBe(true);
       }
       expect(forRole(Role.SUPER_ADMIN).canVisit("/profile")).toBe(true);
-      expect(forRole(Role.PEGAWAI).canVisit("/migration/monitor")).toBe(true);
+      expect(forRole(Role.PEGAWAI).canVisit("/migration")).toBe(true);
+      expect(forRole(Role.PEGAWAI).canVisit("/migration/monitor")).toBe(false);
+      expect(forRole(Role.PEGAWAI).canVisit("/admin/migration/monitor")).toBe(false);
+      expect(forRole(Role.SUPER_ADMIN).canVisit("/migration/monitor")).toBe(true);
     });
 
     it("resolves safe post-login landing and rejects open redirects or forbidden targets", () => {

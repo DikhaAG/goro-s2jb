@@ -71,13 +71,11 @@ describe("QueueControl deep module (ports & adapters)", () => {
       });
 
       const control = createQueueControl({ backend, audit: vi.fn(), recordTelemetry: vi.fn() });
-      const caller = createMigrationRouter({ queueControl: control }).createCaller({
-        prisma: {} as any,
-        redis: {} as any,
-        user: pegawai as any,
-      });
+      const router = createMigrationRouter({ queueControl: control });
+      const callerAs = (user: unknown) =>
+        router.createCaller({ prisma: {} as any, redis: {} as any, user: user as any });
 
-      const waitingList = await caller.getQueueJobs({
+      const waitingList = await callerAs(superAdmin).getQueueJobs({
         queueName: "import",
         status: "waiting",
         page: 1,
@@ -86,7 +84,17 @@ describe("QueueControl deep module (ports & adapters)", () => {
       expect(waitingList.total).toBe(2);
       expect(waitingList.totalPages).toBe(2);
       expect(waitingList.jobs).toHaveLength(1);
-      expect(waitingList.jobs[0].data).toBeNull();
+
+      // The monitor page is Super Admin only, so the router turns Pegawai away before the service.
+      await expect(
+        callerAs(pegawai).getQueueJobs({ queueName: "import", status: "waiting" })
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+      const waitingForPegawai = await control.listJobs(pegawai, {
+        queueName: "import",
+        status: "waiting",
+      });
+      expect(waitingForPegawai.jobs.every((job) => job.data === null)).toBe(true);
 
       const failedForManager = await control.listJobs(manager, {
         queueName: "import",

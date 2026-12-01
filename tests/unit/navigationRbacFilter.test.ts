@@ -147,10 +147,6 @@ describe("Task 12.5: Layer 5 UI Navigation RBAC Filter & Zero Route Leakage Test
       expect(isActive(Role.SUPER_ADMIN, "/migration", "/migration/monitor/worker-1")).toBe(false);
     });
 
-    it("should highlight Migrasi for Pegawai on the monitor page, which has no item of its own", () => {
-      expect(isActive(Role.PEGAWAI, "/migration", "/migration/monitor")).toBe(true);
-    });
-
     it("should support backward-compatible rewrite paths for legacy aliases", () => {
       expect(isActive(Role.SUPER_ADMIN, "/reviews", "/operator/triage")).toBe(true);
       expect(isActive(Role.SUPER_ADMIN, "/reviews", "/triage")).toBe(true);

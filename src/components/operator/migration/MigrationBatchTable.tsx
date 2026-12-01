@@ -73,6 +73,8 @@ interface MigrationBatchTableProps {
   isLoading: boolean;
   isRefetching: boolean;
   onRefresh: () => void;
+  /** Whether the viewer may open /migration/monitor; Pegawai may not, so the live-monitor links stay hidden. */
+  canOpenMonitor: boolean;
 }
 
 function formatBytes(bytes: number, decimals = 1): string {
@@ -116,6 +118,7 @@ export function MigrationBatchTable({
   isLoading,
   isRefetching,
   onRefresh,
+  canOpenMonitor,
 }: MigrationBatchTableProps) {
   const [sorting, setSorting] = useState<SortingState>([
     { id: "createdAt", desc: true },
@@ -602,7 +605,7 @@ export function MigrationBatchTable({
                 <FileText className="w-4 h-4" />
               </Link>
 
-              {b.status === "PROCESSING" && (
+              {canOpenMonitor && b.status === "PROCESSING" && (
                 <Link
                   href="/migration/monitor"
                   className="p-1.5 text-[#006877] hover:text-[#006877] hover:bg-sky-50 rounded-lg transition-colors border border-sky-200 animate-pulse cursor-pointer"
@@ -616,7 +619,7 @@ export function MigrationBatchTable({
         },
       }),
     ],
-    []
+    [canOpenMonitor]
   );
 
   // Initialize TanStack Table instance
@@ -1501,7 +1504,7 @@ export function MigrationBatchTable({
               </div>
 
               <div className="flex items-center gap-2">
-                {selectedBatch.status === "PROCESSING" && (
+                {canOpenMonitor && selectedBatch.status === "PROCESSING" && (
                   <Link
                     href="/migration/monitor"
                     className="min-h-[38px] px-3 py-2 bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 focus-utility-ring"

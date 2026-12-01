@@ -10,19 +10,8 @@ describe("Migration Monitor RBAC Isolation & Live Metrics (Task 16 AC-6)", () =>
   });
 
   describe("getMonitorBatches RBAC Isolation", () => {
-    it("should filter batches by uploadedById when requested by PEGAWAI", async () => {
-      const findManySpy = vi.spyOn(prisma.migrationBatch, "findMany").mockResolvedValueOnce([
-        {
-          id: "batch-pegawai-1",
-          fileName: "data_pegawai.csv",
-          uploadedById: "pegawai-user-id",
-          status: "COMPLETED",
-          processedRows: 100,
-          failedRows: 0,
-        },
-      ] as any);
-
-      vi.spyOn(prisma.migrationBatch, "count").mockResolvedValueOnce(1);
+    it("rejects PEGAWAI, since the monitor is Super Admin only", async () => {
+      const findManySpy = vi.spyOn(prisma.migrationBatch, "findMany");
 
       const caller = migrationRouter.createCaller({
         prisma,
@@ -39,22 +28,10 @@ describe("Migration Monitor RBAC Isolation & Live Metrics (Task 16 AC-6)", () =>
         res: {} as any,
       } as any);
 
-      const result = await caller.getMonitorBatches({
-        page: 1,
-        pageSize: 10,
-        status: "ALL",
-      });
-
-      expect(result.isSuperAdmin).toBe(false);
-      expect(result.batches).toHaveLength(1);
-      // Strictly verify that uploadedById was injected into the where clause
-      expect(findManySpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            uploadedById: "pegawai-user-id",
-          }),
-        })
-      );
+      await expect(
+        caller.getMonitorBatches({ page: 1, pageSize: 10, status: "ALL" })
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(findManySpy).not.toHaveBeenCalled();
     });
 
     it("should NOT filter by uploadedById when requested by SUPER_ADMIN", async () => {
@@ -154,7 +131,7 @@ describe("Migration Monitor RBAC Isolation & Live Metrics (Task 16 AC-6)", () =>
     });
   });
 
-  describe("getQueueJobs keeps job internals for Super Admin", () => {
+  describe("getQueueJobs is Super Admin only", () => {
     const failedJob = {
       id: "job-42",
       name: "import-batch",
@@ -181,21 +158,11 @@ describe("Migration Monitor RBAC Isolation & Live Metrics (Task 16 AC-6)", () =>
       vi.spyOn(importQueue, "getJobs").mockResolvedValue([failedJob] as any);
     });
 
-    it("shows Pegawai the job list without payload, stack trace or raw failure reason", async () => {
-      const result = await callerFor(Role.PEGAWAI).getQueueJobs({ queueName: "import", status: "failed" });
-
-      expect(result.total).toBe(1);
-      expect(result.jobs[0]).toMatchObject({
-        id: "job-42",
-        name: "import-batch",
-        progress: 40,
-        attemptsMade: 3,
-        data: null,
-        stacktrace: [],
-        failedReason: "Job gagal diproses. Detail teknis hanya tersedia untuk Super Admin.",
-      });
-      expect(JSON.stringify(result)).not.toContain("/srv/goro");
-      expect(JSON.stringify(result)).not.toContain("pegawai-user-id");
+    it("rejects Pegawai before any job is read", async () => {
+      await expect(
+        callerFor(Role.PEGAWAI).getQueueJobs({ queueName: "import", status: "failed" })
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(importQueue.getJobs).not.toHaveBeenCalled();
     });
 
     it("shows Super Admin the full payload, stack trace and failure reason", async () => {

@@ -148,11 +148,11 @@ export function BulkDropzone() {
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#00a2b9]" />
               <h2 className="text-lg font-bold text-[#0f172a] tracking-tight">
-                Migrasi Massal Berkas Historis
+                Unggah Berkas Jawaban
               </h2>
             </div>
             <p className="text-xs text-[#64748b] mt-1">
-              Streaming parser memproses berkas skala besar (&gt;140.000 baris) dengan penggunaan memori stabil.
+              Berkas lebih dari 140.000 baris bisa diunggah utuh, tidak perlu dipecah lebih dulu.
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[#00a2b9] text-[#006877] bg-[#f0fdfa] text-xs font-bold self-start sm:self-auto">

@@ -1,4 +1,4 @@
-import { router, operatorProcedure } from "../trpc";
+import { router, operatorProcedure, adminProcedure } from "../trpc";
 import { z } from "zod";
 import { systemTelemetry, type SystemTelemetry } from "../services/systemTelemetry";
 import { migrationBatch } from "@/server/services/migrationBatch";
@@ -64,7 +64,7 @@ export function createMigrationRouter(deps: MigrationRouterDeps = {}) {
         return batch.getStatus(ctx.user, input.batchId, batchDeps(ctx));
       }),
 
-    getMonitorBatches: operatorProcedure
+    getMonitorBatches: adminProcedure
       .input(
         z
           .object({
@@ -130,7 +130,7 @@ export function createMigrationRouter(deps: MigrationRouterDeps = {}) {
       };
     }),
 
-    getNetworkTrafficHistory: operatorProcedure
+    getNetworkTrafficHistory: adminProcedure
       .input(
         z.object({
           timeRange: z.enum(["HOUR", "DAY", "MONTH", "YEAR"]).default("HOUR"),
@@ -142,7 +142,7 @@ export function createMigrationRouter(deps: MigrationRouterDeps = {}) {
 
     // --- Cross-queue operational controls ---
 
-    getQueueJobs: operatorProcedure
+    getQueueJobs: adminProcedure
       .input(
         z.object({
           queueName: z.enum(["import", "ocr"]),
