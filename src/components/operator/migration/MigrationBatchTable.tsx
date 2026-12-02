@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { UnitGapSuggestions } from "@/components/migration/UnitGapSuggestions";
 import {
   createColumnHelper,
   useReactTable,
@@ -1411,6 +1412,10 @@ export function MigrationBatchTable({
               {/* TAB 2: ERROR LOGS TABLE */}
               {modalTab === "ERRORS" && selectedBatch.failedRows > 0 && (
                 <div className="space-y-3">
+                  <UnitGapSuggestions
+                    batchId={selectedBatch.id}
+                    enabled={selectedBatch.status !== "PROCESSING" && selectedBatch.status !== "PENDING"}
+                  />
                   {errorLogsQuery.isLoading ? (
                     <div className="py-6 text-center text-xs text-[#64748b] animate-pulse">
                       Memuat rincian kesalahan...

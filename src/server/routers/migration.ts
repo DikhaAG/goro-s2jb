@@ -106,6 +106,24 @@ export function createMigrationRouter(deps: MigrationRouterDeps = {}) {
         return batch.listErrors(ctx.user, input, batchDeps(ctx));
       }),
 
+    scanUnits: operatorProcedure
+      .input(z.object({ filePath: z.string().min(1), fileName: z.string().min(1) }))
+      .mutation(async ({ ctx, input }) => {
+        return batch.scanUnits(ctx.user, input, batchDeps(ctx));
+      }),
+
+    importHeldRows: operatorProcedure
+      .input(z.object({ batchId: z.string().min(1) }))
+      .mutation(async ({ ctx, input }) => {
+        return batch.importHeldRows(ctx.user, input.batchId, batchDeps(ctx));
+      }),
+
+    getUnitGapSummary: operatorProcedure
+      .input(z.object({ batchId: z.string().min(1) }))
+      .query(async ({ ctx, input }) => {
+        return batch.unitGaps(ctx.user, input.batchId, batchDeps(ctx));
+      }),
+
     getBatchDetails: operatorProcedure
       .input(
         z.object({

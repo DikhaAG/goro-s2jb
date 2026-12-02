@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AlertCircle, Loader2, Network } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { UnitTable } from "./UnitTable";
 import { DeleteUnitConfirm, UlpForm, Up3Form } from "./UnitForms";
-import { toUnitRows, type UnitDialog, type UnitRow } from "./unitRows";
+import { toUnitRows, type UnitAddIntent, type UnitDialog, type UnitRow } from "./unitRows";
 
 function dialogTitle(dialog: UnitDialog): string {
   if (dialog.type === "delete") return `Hapus ${dialog.row.name}?`;
@@ -15,14 +16,41 @@ function dialogTitle(dialog: UnitDialog): string {
   return dialog.row ? `Ubah ${dialog.row.name}` : "Tambah ULP";
 }
 
-export function UnitManagement() {
+function dialogForIntent(intent: UnitAddIntent | null): UnitDialog | null {
+  if (!intent) return null;
+  if (intent.type === "ulp") return { type: "ulp", up3Id: intent.up3Id, defaultName: intent.name };
+  return { type: "up3", defaultName: intent.name, thenUlpName: intent.ulpName };
+}
+
+interface UnitManagementProps {
+  /** Set when the migration page sends a Super Admin here to add a unit its import skipped. */
+  addIntent?: UnitAddIntent | null;
+}
+
+export function UnitManagement({ addIntent = null }: UnitManagementProps) {
+  const router = useRouter();
   const unitsQuery = trpc.unit.list.useQuery();
-  const [dialog, setDialog] = useState<UnitDialog | null>(null);
+  // The form opens right away; its UP3 options fill in when the list arrives.
+  const [dialog, setDialog] = useState<UnitDialog | null>(() => dialogForIntent(addIntent));
 
   const up3s = useMemo(() => unitsQuery.data?.up3s ?? [], [unitsQuery.data]);
   const rows = useMemo(() => toUnitRows(up3s), [up3s]);
 
+  // Drop the query so a reload does not reopen the form.
+  useEffect(() => {
+    if (addIntent) router.replace("/units", { scroll: false });
+  }, [addIntent, router]);
+
   const closeDialog = useCallback(() => setDialog(null), []);
+  const onUp3Created = useCallback(
+    (up3Id: string) =>
+      setDialog((current) =>
+        current?.type === "up3" && current.thenUlpName
+          ? { type: "ulp", up3Id, defaultName: current.thenUlpName }
+          : null
+      ),
+    []
+  );
   const onAddUlp = useCallback((up3: UnitRow) => setDialog({ type: "ulp", up3Id: up3.id }), []);
   const onEditUnit = useCallback(
     (row: UnitRow) => setDialog(row.kind === "UP3" ? { type: "up3", row } : { type: "ulp", row }),
@@ -89,13 +117,33 @@ export function UnitManagement() {
         onClose={closeDialog}
         title={dialog ? dialogTitle(dialog) : ""}
         description={
-          dialog?.type === "ulp" && !dialog.row
-            ? "Kode dan nama disimpan dalam huruf kapital."
-            : undefined
+          dialog?.type === "up3" && dialog.thenUlpName
+            ? `Setelah UP3 ini tersimpan, form ${dialog.thenUlpName} langsung terbuka.`
+            : dialog?.type === "ulp" && !dialog.row
+              ? "Kode dan nama disimpan dalam huruf kapital."
+              : undefined
         }
       >
-        {dialog?.type === "up3" && <Up3Form row={dialog.row} up3s={up3s} onDone={closeDialog} />}
-        {dialog?.type === "ulp" && <UlpForm row={dialog.row} up3Id={dialog.up3Id} up3s={up3s} onDone={closeDialog} />}
+        {dialog?.type === "up3" && (
+          <Up3Form
+            row={dialog.row}
+            defaultName={dialog.defaultName}
+            up3s={up3s}
+            onDone={closeDialog}
+            onCreated={dialog.thenUlpName ? onUp3Created : undefined}
+          />
+        )}
+        {dialog?.type === "ulp" && (
+          <UlpForm
+            // A new key when the UP3 step hands over, so the ULP form mounts with its own defaults.
+            key={`${dialog.up3Id ?? ""}-${dialog.defaultName ?? ""}`}
+            row={dialog.row}
+            up3Id={dialog.up3Id}
+            defaultName={dialog.defaultName}
+            up3s={up3s}
+            onDone={closeDialog}
+          />
+        )}
         {dialog?.type === "delete" && <DeleteUnitConfirm row={dialog.row} onDone={closeDialog} />}
       </ModalDialog>
     </div>

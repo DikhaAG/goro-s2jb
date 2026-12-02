@@ -134,11 +134,21 @@ function createInMemoryMigrationDb(initialExistingReviews: any[] = []) {
         return { count: data.length };
       }),
       findMany: vi.fn(async ({ where }: any) =>
-        errors.filter((e) => e.batchId === where.batchId)
+        errors.filter(
+          (e) =>
+            e.batchId === where.batchId &&
+            (!where.errorReason?.contains || e.errorReason.includes(where.errorReason.contains))
+        )
       ),
       count: vi.fn(async ({ where }: any) =>
         errors.filter((e) => e.batchId === where.batchId).length
       ),
+      deleteMany: vi.fn(async ({ where }: any) => {
+        const ids = new Set(where.id.in);
+        const before = errors.length;
+        for (let i = errors.length - 1; i >= 0; i--) if (ids.has(errors[i].id)) errors.splice(i, 1);
+        return { count: before - errors.length };
+      }),
     },
     ratingReview: {
       findMany: vi.fn(async ({ where }: any) => {
@@ -422,6 +432,17 @@ describe("Batch Migrasi (migrationBatch deep module)", () => {
     const reasons = db.errors.map((e: any) => e.errorReason).join("\n");
     expect(reasons).toMatch(/ULP "ULP ANTAH BERANTAH" tidak terdaftar/);
     expect(reasons).toMatch(/Tanggal entri 2099-07-02 melebihi waktu sekarang/);
+
+    // The skipped row comes back as one fixable unit, judged against the master data.
+    const gaps = await module.unitGaps(pegawaiOwner, batchId);
+    expect(gaps.totalRows).toBe(1);
+    expect(gaps.gaps[0]).toMatchObject({
+      up3Name: "UP3 PALEMBANG",
+      ulpName: "ULP ANTAH BERANTAH",
+      status: "ULP_MISSING",
+      registeredUp3: { id: "up3-plg" },
+      rowRanges: [[3, 3]],
+    });
   });
 
   it("reads reference XLSX Form Responses 1 through the shared 13-col normalizer", async () => {
@@ -558,5 +579,113 @@ describe("Batch Migrasi (migrationBatch deep module)", () => {
     expect(fallbackDownload.kind).toBe("csv_fallback");
     expect(fallbackDownload.buffer.toString("utf-8")).toContain("Nama Pengulas Play Store");
     expect(fallbackDownload.buffer.toString("utf-8")).toContain("Rudi");
+  });
+
+  describe("rows held back for an unregistered unit", () => {
+    const heldCsv = [
+      "Column 1,Column 2,Column 3,Column 4,Column 5,Column 6,Column 7,Column 8,Column 9,Column 10,Column 11,Column 12,Column 13",
+      "02/07/2026 10:00:00,UP3 PALEMBANG,ULP RIVAI,Andi,02/07/2026,https://drive.google.com/open?id=AAA111,V5.2.79,Andi,Pelanggan,,TIDAK,TRUE,",
+      "02/07/2026 10:05:00,UP3 LAHAT,ULP PAGAR ALAM,Budi,02/07/2026,https://drive.google.com/open?id=BBB222,V5.2.79,Budi,Pelanggan,,TIDAK,TRUE,",
+      "02/07/2026 10:06:00,UP3 LAHAT,ULP PAGAR ALAM,Citra,02/07/2026,https://drive.google.com/open?id=CCC333,V5.2.79,Citra,Pelanggan,,TIDAK,TRUE,",
+    ].join("\n");
+
+    function setup(db = createInMemoryMigrationDb()) {
+      const module = createMigrationBatch({
+        prisma: db,
+        redis: createInMemoryRedis(),
+        baseUploadDir: tempDir,
+        importQueue: { add: vi.fn().mockResolvedValue({ id: "job-1" }) },
+        enqueueVerification: vi.fn().mockResolvedValue({ enqueuedCount: 0 }),
+        recordTelemetry: vi.fn().mockResolvedValue(undefined),
+        audit: vi.fn().mockResolvedValue({}),
+      });
+      return { db, module };
+    }
+
+    it("lists the unregistered units of an uploaded file before the import starts", async () => {
+      const csvPath = path.join(migrationDir, "scan.csv");
+      await fs.promises.writeFile(csvPath, heldCsv);
+      const { module } = setup();
+
+      const scan = await module.scanUnits(pegawaiOwner, { filePath: csvPath, fileName: "scan.csv" });
+
+      expect(scan.scannedRows).toBe(3);
+      expect(scan.totalRows).toBe(2);
+      expect(scan.gaps[0]).toMatchObject({
+        up3Name: "UP3 LAHAT",
+        ulpName: "ULP PAGAR ALAM",
+        status: "UP3_AND_ULP_MISSING",
+        rowRanges: [[3, 4]],
+      });
+
+      await expect(
+        module.scanUnits(pegawaiOwner, { filePath: path.join(tempDir, "..", "elsewhere.csv"), fileName: "x.csv" })
+      ).rejects.toThrow(/direktori unggahan resmi/);
+    });
+
+    it("imports held rows from the stored file once their unit exists, without touching other rows", async () => {
+      const csvPath = path.join(migrationDir, "held.csv");
+      await fs.promises.writeFile(csvPath, heldCsv);
+      const { db, module } = setup();
+      const { batchId } = await module.start(pegawaiOwner, { filePath: csvPath, fileName: "held.csv", fileSize: 512 });
+      await module.ingest({ importBatchId: batchId, filePath: csvPath, userId: pegawaiOwner.id });
+      expect(db.reviews).toHaveLength(1);
+
+      // Nothing to import while the unit is still missing.
+      const early = await module.importHeldRows(pegawaiOwner, batchId);
+      expect(early).toMatchObject({ imported: 0, duplicates: 0, stillHeld: 2 });
+
+      const masterUlps = await db.uLP.findMany();
+      masterUlps.push({ id: "ulp-pga", name: "ULP PAGAR ALAM", code: "ULP_PGA", up3Id: "up3-plg" });
+
+      const result = await module.importHeldRows(pegawaiOwner, batchId);
+
+      expect(result).toMatchObject({ imported: 2, duplicates: 0, stillHeld: 0 });
+      expect(db.reviews).toHaveLength(3);
+      expect(db.reviews.filter((r: any) => r.ulpId === "ulp-pga").map((r: any) => r.playstoreReviewerName)).toEqual([
+        "Budi",
+        "Citra",
+      ]);
+      expect(db.errors.filter((e: any) => e.batchId === batchId)).toHaveLength(0);
+      expect(db.batches.get(batchId)).toMatchObject({ processedRows: 3, failedRows: 0, status: "COMPLETED" });
+
+      // A second press does nothing: the rows are no longer held.
+      expect(await module.importHeldRows(pegawaiOwner, batchId)).toMatchObject({ imported: 0, stillHeld: 0 });
+      expect(db.reviews).toHaveLength(3);
+    });
+
+    it("records a held row as a duplicate when the same evidence came in through another batch meanwhile", async () => {
+      const csvPath = path.join(migrationDir, "dup.csv");
+      await fs.promises.writeFile(csvPath, heldCsv);
+      const { db, module } = setup();
+      const { batchId } = await module.start(pegawaiOwner, { filePath: csvPath, fileName: "dup.csv", fileSize: 512 });
+      await module.ingest({ importBatchId: batchId, filePath: csvPath, userId: pegawaiOwner.id });
+
+      (await db.uLP.findMany()).push({ id: "ulp-pga", name: "ULP PAGAR ALAM", code: "ULP_PGA", up3Id: "up3-plg" });
+      db.reviews.push({
+        id: "rev-elsewhere",
+        evidenceImagePath: "https://drive.google.com/open?id=BBB222",
+        playstoreReviewerName: "Budi",
+      });
+
+      const result = await module.importHeldRows(pegawaiOwner, batchId);
+
+      expect(result).toMatchObject({ imported: 1, duplicates: 1, stillHeld: 0 });
+      expect(db.batches.get(batchId)).toMatchObject({ processedRows: 2, failedRows: 1 });
+      expect(db.errors.filter((e: any) => e.batchId === batchId).map((e: any) => e.rowNumber)).toEqual([3]);
+    });
+
+    it("refuses while the batch is still running and for someone else's batch", async () => {
+      const csvPath = path.join(migrationDir, "busy.csv");
+      await fs.promises.writeFile(csvPath, heldCsv);
+      const { db, module } = setup();
+      const { batchId } = await module.start(pegawaiOwner, { filePath: csvPath, fileName: "busy.csv", fileSize: 512 });
+
+      db.batches.get(batchId).status = "PROCESSING";
+      await expect(module.importHeldRows(pegawaiOwner, batchId)).rejects.toThrow(/masih berjalan/);
+
+      db.batches.get(batchId).status = "COMPLETED";
+      await expect(module.importHeldRows(otherPegawai, batchId)).rejects.toThrow();
+    });
   });
 });

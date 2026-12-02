@@ -2,11 +2,18 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { MigrationStatus, OcrProcessingStatus, ReviewSource, Role, ValidationStatus } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 import prisma from "@/lib/prisma";
 import redis from "@/lib/redis";
 import { BASE_UPLOAD_DIR, confineToRoot } from "@/lib/storage";
 import { ulpLookupKey } from "@/lib/unitNames";
+import {
+  UNKNOWN_UNIT_REASON_MARKER,
+  summarizeUnitGaps,
+  unknownUnitRawRowData,
+  type UnitGapSummary,
+} from "@/lib/migrationUnitGaps";
 import { IMPORT_QUEUE_NAME, importQueue } from "@/server/queues/importQueue";
 import { logAuditEvent } from "@/server/services/auditService";
 import { createReportSyncStamp } from "@/server/services/achievementReport";
@@ -143,6 +150,103 @@ function resolveBatchRowKeys(row: Pick<RawReviewRow, "evidenceImagePath" | "play
       : String(row.timestamp || "").trim();
   return `text:${reviewerName}|time:${timeStr}|ulp:${(row.ulpName || "").trim().toLowerCase()}`;
 }
+
+interface ImportLookups {
+  resolveUlp: (name: string) => { id: string; up3Id: string } | undefined;
+  appVersionIdFor: (versionName: string) => string;
+}
+
+async function loadImportLookups(db: PrismaClient): Promise<ImportLookups> {
+  const [allUlps, allVersions] = await Promise.all([
+    db.uLP.findMany({ select: { id: true, name: true, code: true, up3Id: true } }),
+    db.appVersion.findMany({ select: { id: true, version: true } }),
+  ]);
+
+  // A row belongs to the UP3 that owns its ULP, so the report's UP3 filter and its ULP rows always agree.
+  const ulpMap = new Map<string, { id: string; up3Id: string }>();
+  for (const ulp of allUlps) {
+    ulpMap.set(ulpLookupKey(ulp.name), { id: ulp.id, up3Id: ulp.up3Id });
+    ulpMap.set(ulp.code.toUpperCase(), { id: ulp.id, up3Id: ulp.up3Id });
+  }
+
+  const versionMap = new Map<string, string>();
+  for (const v of allVersions) {
+    versionMap.set(v.version.toUpperCase(), v.id);
+  }
+  const defaultVersionId = allVersions[0]?.id || "";
+
+  return {
+    resolveUlp: (name) => ulpMap.get(name.trim().toUpperCase()) ?? ulpMap.get(ulpLookupKey(name)),
+    appVersionIdFor: (versionName) => versionMap.get(versionName.toUpperCase()) || defaultVersionId,
+  };
+}
+
+function hasEvidenceImage(path: string | null | undefined): path is string {
+  return Boolean(path && path.trim() !== "" && path !== "legacy/gdrive_import");
+}
+
+/** Marks rows whose evidence is already stored (from any batch) as seen, so they are skipped as duplicates. */
+async function seedExistingReviewKeys(db: PrismaClient, rows: readonly RawReviewRow[], seen: Set<string>) {
+  const rawImagePaths = rows.map((r) => r.evidenceImagePath?.trim()).filter(hasEvidenceImage);
+  if (rawImagePaths.length === 0) return;
+  try {
+    const existingMatches = await db.ratingReview.findMany({
+      where: { evidenceImagePath: { in: rawImagePaths } },
+      select: { evidenceImagePath: true, playstoreReviewerName: true },
+    });
+    for (const em of existingMatches) {
+      seen.add(resolveBatchRowKeys({ ...em, timestamp: new Date(0), ulpName: "" }));
+    }
+  } catch (dbErr) {
+    console.warn("[Batch Migrasi] Failed to pre-fetch existing duplicates:", dbErr);
+  }
+}
+
+function toRatingReviewData(
+  row: RawReviewRow,
+  ulpEntry: { id: string; up3Id: string },
+  lookups: ImportLookups,
+  batchId: string,
+  submittedById: string | null
+) {
+  return {
+    timestamp: row.timestamp,
+    up3Id: ulpEntry.up3Id,
+    ulpId: ulpEntry.id,
+    playstoreReviewerName: row.playstoreReviewerName,
+    entryDate: row.entryDate,
+    evidenceImagePath: row.evidenceImagePath || "legacy/gdrive_import",
+    appVersionId: lookups.appVersionIdFor(row.versionName),
+    originalReviewerName: row.originalReviewerName || row.playstoreReviewerName,
+    reviewerCategory: row.reviewerCategory || "Pelanggan",
+    fieldNotes: row.fieldNotes || null,
+    isDuplicate: row.isDuplicate || false,
+    source: ReviewSource.MIGRATION,
+    migrationBatchId: batchId,
+    validationStatus: row.validationStatus || "PENDING",
+    ocrStatus: hasEvidenceImage(row.evidenceImagePath)
+      ? OcrProcessingStatus.QUEUED
+      : OcrProcessingStatus.COMPLETED,
+    reviewRemarks: row.reviewRemarks || null,
+    submittedById,
+  };
+}
+
+function duplicateRowLog(batchId: string, row: RawReviewRow) {
+  return {
+    batchId,
+    rowNumber: row.rowNumber,
+    rawRowData: JSON.stringify({
+      reviewer: row.playstoreReviewerName,
+      evidence: row.evidenceImagePath,
+      timestamp: row.timestamp,
+      unit: `${row.up3Name} / ${row.ulpName}`,
+    }),
+    errorReason: `Duplikasi Baris Diabaikan: Ulasan [${row.playstoreReviewerName}] dengan eviden gambar identik sudah terdaftar sebelumnya. Baris dilewati (Opsi A1).`,
+  };
+}
+
+const HELD_ROWS_LOCK_SECONDS = 600;
 
 export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
   const resolveDeps = (overrideDeps: MigrationBatchDeps = {}) => ({
@@ -494,7 +598,9 @@ export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
       const batch = await db.migrationBatch.findUnique({
         where: { id: batchId },
         include: {
+          // Unknown-unit rows are summarized per unit by unitGaps(); listing them here would crowd out other errors.
           errors: {
+            where: { NOT: { errorReason: { contains: UNKNOWN_UNIT_REASON_MARKER } } },
             take: 20,
             orderBy: { rowNumber: "asc" },
           },
@@ -694,6 +800,220 @@ export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
           },
         },
       });
+    },
+
+    async unitGaps(actor: MigrationActor, batchId: string, overrideDeps: MigrationBatchDeps = {}) {
+      const { db } = resolveDeps(overrideDeps);
+      const batch = await db.migrationBatch.findUnique({
+        where: { id: batchId },
+        select: { id: true, uploadedById: true },
+      });
+
+      if (!batch) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Data batch migrasi tidak ditemukan",
+        });
+      }
+
+      assertBatchAccess(batch, actor, {
+        forbiddenMessage: "Anda tidak memiliki akses ke log galat batch migrasi ini.",
+      });
+
+      // Read the master data fresh, so a unit added after the import shows up as ready for a re-upload.
+      const [rows, up3s, ulps] = await Promise.all([
+        db.migrationErrorLog.findMany({
+          where: { batchId, errorReason: { contains: UNKNOWN_UNIT_REASON_MARKER } },
+          select: { rowNumber: true, rawRowData: true },
+        }),
+        db.uP3.findMany({ select: { id: true, name: true, code: true } }),
+        db.uLP.findMany({ select: { id: true, name: true, code: true, up3Id: true } }),
+      ]);
+
+      return summarizeUnitGaps(rows, up3s, ulps);
+    },
+
+    /**
+     * Reads only the unit columns of an uploaded file, before a batch exists, so the uploader sees which
+     * units are missing while there is still time to add them.
+     */
+    async scanUnits(
+      actor: MigrationActor,
+      input: { filePath: string; fileName: string },
+      overrideDeps: MigrationBatchDeps = {}
+    ): Promise<UnitGapSummary & { scannedRows: number }> {
+      const { db, baseUploadDir } = resolveDeps(overrideDeps);
+      if (!MIGRATION_UPLOAD_ROLES.has(actor.role)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Anda tidak memiliki akses ke migrasi data." });
+      }
+
+      const { safeAbsolutePath, isAllowed } = resolveMigrationFilePath(input.filePath, baseUploadDir);
+      const ext = path.extname(input.fileName).toLowerCase();
+      if (!isAllowed || !fs.existsSync(safeAbsolutePath)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Jalur berkas migrasi harus berada di dalam direktori unggahan resmi.",
+        });
+      }
+      if (!ALLOWED_MIGRATION_EXTENSIONS.has(ext)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Format berkas migrasi harus .csv, .xlsx, atau .xls." });
+      }
+
+      const { resolveUlp } = await loadImportLookups(db);
+      const unknownRows: Array<{ rowNumber: number; rawRowData: string }> = [];
+      let scannedRows = 0;
+
+      await streamSpreadsheetRows(safeAbsolutePath, {
+        ext: ext as ".csv" | ".xlsx" | ".xls",
+        sheetName: "Form Responses 1",
+        batchSize: 1000,
+        onBatch: async (rows) => {
+          scannedRows += rows.length;
+          for (const row of rows) {
+            if (!resolveUlp(row.ulpName)) {
+              unknownRows.push({ rowNumber: row.rowNumber, rawRowData: unknownUnitRawRowData(row) });
+            }
+          }
+        },
+      });
+
+      const [up3s, ulps] = await Promise.all([
+        db.uP3.findMany({ select: { id: true, name: true, code: true } }),
+        db.uLP.findMany({ select: { id: true, name: true, code: true, up3Id: true } }),
+      ]);
+      return { ...summarizeUnitGaps(unknownRows, up3s, ulps), scannedRows };
+    },
+
+    /**
+     * Imports the rows a batch held back for an unregistered unit, straight from the stored source file.
+     * Only those row numbers are read in, so rows that already made it are never inserted twice.
+     */
+    async importHeldRows(actor: MigrationActor, batchId: string, overrideDeps: MigrationBatchDeps = {}) {
+      const { db, redisClient, baseUploadDir, enqueueVerify, audit } = resolveDeps(overrideDeps);
+      const batch = await db.migrationBatch.findUnique({ where: { id: batchId } });
+      if (!batch) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Data batch migrasi tidak ditemukan" });
+      }
+      assertBatchAccess(batch, actor, {
+        forbiddenMessage: "Anda tidak memiliki akses ke batch migrasi ini.",
+      });
+      if (batch.status === "PROCESSING" || batch.status === "PENDING") {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Batch ini masih berjalan. Tunggu sampai selesai, lalu impor baris yang tertahan.",
+        });
+      }
+
+      const { safeAbsolutePath, isAllowed } = resolveMigrationFilePath(batch.filePath || "", baseUploadDir);
+      if (!isAllowed || !fs.existsSync(safeAbsolutePath)) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "Berkas sumber batch ini sudah tidak ada di server. Unggah ulang berkasnya untuk mengimpor baris yang tertahan.",
+        });
+      }
+
+      const lockKey = `migration:held:${batchId}`;
+      const locked = await redisClient.set(lockKey, "1", "EX", HELD_ROWS_LOCK_SECONDS, "NX");
+      if (locked === null) {
+        throw new TRPCError({ code: "CONFLICT", message: "Baris tertahan batch ini sedang diimpor." });
+      }
+
+      try {
+        const held = await db.migrationErrorLog.findMany({
+          where: { batchId, errorReason: { contains: UNKNOWN_UNIT_REASON_MARKER } },
+          select: { id: true, rowNumber: true },
+        });
+        const logIdsByRow = new Map<number, string[]>();
+        for (const log of held) {
+          logIdsByRow.set(log.rowNumber, [...(logIdsByRow.get(log.rowNumber) ?? []), log.id]);
+        }
+
+        const lookups = await loadImportLookups(db);
+        const ready: RawReviewRow[] = [];
+        if (logIdsByRow.size > 0) {
+          const lastHeldRow = Math.max(...logIdsByRow.keys());
+          let lastReadRow = 0;
+          await streamSpreadsheetRows(safeAbsolutePath, {
+            ext: path.extname(safeAbsolutePath).toLowerCase() as ".csv" | ".xlsx" | ".xls",
+            sheetName: "Form Responses 1",
+            batchSize: 1000,
+            // Stop reading once past the last held row; the rest of the file has nothing to add.
+            checkControlSignal: async () => (lastReadRow >= lastHeldRow ? "CANCEL" : "CONTINUE"),
+            onBatch: async (rows) => {
+              for (const row of rows) {
+                lastReadRow = Math.max(lastReadRow, row.rowNumber);
+                if (logIdsByRow.has(row.rowNumber) && lookups.resolveUlp(row.ulpName)) ready.push(row);
+              }
+            },
+          });
+        }
+
+        const seen = new Set<string>();
+        await seedExistingReviewKeys(db, ready, seen);
+        const valid: RawReviewRow[] = [];
+        const duplicates: RawReviewRow[] = [];
+        for (const row of ready) {
+          const key = resolveBatchRowKeys(row);
+          if (seen.has(key)) duplicates.push(row);
+          else {
+            seen.add(key);
+            valid.push(row);
+          }
+        }
+
+        if (valid.length > 0) {
+          const submittedBy = batch.uploadedById
+            ? await db.user.findUnique({ where: { id: batch.uploadedById }, select: { id: true } })
+            : null;
+          const inserted = await db.ratingReview.createManyAndReturn({
+            data: valid.map((row) =>
+              toRatingReviewData(row, lookups.resolveUlp(row.ulpName)!, lookups, batchId, submittedBy?.id ?? null)
+            ),
+            skipDuplicates: true,
+            select: { id: true, evidenceImagePath: true, playstoreReviewerName: true },
+          });
+          const targets = inserted
+            .filter((r) => hasEvidenceImage(r.evidenceImagePath))
+            .map((r) => ({
+              reviewId: r.id,
+              evidenceImagePath: r.evidenceImagePath,
+              expectedReviewerName: r.playstoreReviewerName,
+            }));
+          if (targets.length > 0) await enqueueVerify(targets, { priority: 2, markQueuedInDb: false });
+        }
+
+        if (duplicates.length > 0) {
+          await db.migrationErrorLog.createMany({ data: duplicates.map((row) => duplicateRowLog(batchId, row)) });
+        }
+        const resolvedLogIds = ready.flatMap((row) => logIdsByRow.get(row.rowNumber) ?? []);
+        if (resolvedLogIds.length > 0) {
+          await db.migrationErrorLog.deleteMany({ where: { id: { in: resolvedLogIds } } });
+          // Duplicates stay counted as failed rows; only the inserted ones move over.
+          await db.migrationBatch.update({
+            where: { id: batchId },
+            data: {
+              processedRows: batch.processedRows + valid.length,
+              failedRows: Math.max(0, batch.failedRows - valid.length),
+            },
+          });
+          await createReportSyncStamp(() => redisClient).markUpdated();
+          await audit({
+            userId: actor.id,
+            action: "IMPORT_HELD_MIGRATION_ROWS",
+            entityType: "MigrationBatch",
+            entityId: batchId,
+            metadata: { imported: valid.length, duplicates: duplicates.length },
+          }).catch(() => {});
+        }
+
+        return {
+          imported: valid.length,
+          duplicates: duplicates.length,
+          stillHeld: logIdsByRow.size - new Set(ready.map((row) => row.rowNumber)).size,
+        };
+      } finally {
+        await Promise.resolve(redisClient.del?.(lockKey)).catch(() => {});
+      }
     },
 
     async listErrors(
@@ -1024,25 +1344,8 @@ export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
       });
 
       try {
-        const [allUlps, allVersions] = await Promise.all([
-          db.uLP.findMany({ select: { id: true, name: true, code: true, up3Id: true } }),
-          db.appVersion.findMany({ select: { id: true, version: true } }),
-        ]);
-
-        // A row belongs to the UP3 that owns its ULP, so the report's UP3 filter and its ULP rows always agree.
-        const ulpMap = new Map<string, { id: string; up3Id: string }>();
-        for (const ulp of allUlps) {
-          ulpMap.set(ulpLookupKey(ulp.name), { id: ulp.id, up3Id: ulp.up3Id });
-          ulpMap.set(ulp.code.toUpperCase(), { id: ulp.id, up3Id: ulp.up3Id });
-        }
-        const resolveUlp = (name: string) => ulpMap.get(name.trim().toUpperCase()) ?? ulpMap.get(ulpLookupKey(name));
-
-        const versionMap = new Map<string, string>();
-        for (const v of allVersions) {
-          versionMap.set(v.version.toUpperCase(), v.id);
-        }
-
-        const defaultVersionId = allVersions[0]?.id || "";
+        const lookups = await loadImportLookups(db);
+        const { resolveUlp } = lookups;
 
         let totalProcessedRows = existingBatch.processedRows || 0;
         let totalFailedRows = existingBatch.failedRows || 0;
@@ -1094,11 +1397,8 @@ export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
                 data: unknownUnitRows.map((row) => ({
                   batchId: importBatchId,
                   rowNumber: row.rowNumber,
-                  rawRowData: JSON.stringify({
-                    reviewer: row.playstoreReviewerName,
-                    unit: `${row.up3Name} / ${row.ulpName}`,
-                  }),
-                  errorReason: `ULP "${row.ulpName}" tidak terdaftar di data master unit. Baris dilewati agar tidak tercatat di ULP lain.`,
+                  rawRowData: unknownUnitRawRowData(row),
+                  errorReason: `ULP "${row.ulpName}" ${UNKNOWN_UNIT_REASON_MARKER}. Baris ditahan sampai unitnya ditambahkan, supaya tidak tercatat di ULP lain.`,
                 })),
               })
               .catch((e) => {
@@ -1106,34 +1406,7 @@ export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
               });
           }
           const knownRows = batchRows.filter((r) => resolveUlp(r.ulpName));
-          const rawImagePaths = knownRows
-            .map((r) => r.evidenceImagePath?.trim())
-            .filter((p): p is string => Boolean(p && p !== "legacy/gdrive_import"));
-
-          if (rawImagePaths.length > 0) {
-            try {
-              const existingMatches = await db.ratingReview.findMany({
-                where: {
-                  evidenceImagePath: { in: rawImagePaths },
-                },
-                select: {
-                  evidenceImagePath: true,
-                  playstoreReviewerName: true,
-                },
-              });
-
-              for (const em of existingMatches) {
-                const driveId = extractGoogleDriveFileId(em.evidenceImagePath);
-                const normPath = driveId
-                  ? `gdrive:${driveId}`
-                  : em.evidenceImagePath.trim().toLowerCase();
-                const normName = (em.playstoreReviewerName || "").trim().toLowerCase();
-                seenRowKeys.add(`img:${normPath}|rev:${normName}`);
-              }
-            } catch (dbErr) {
-              console.warn("[Batch Migrasi] Failed to pre-fetch existing duplicates:", dbErr);
-            }
-          }
+          await seedExistingReviewKeys(db, knownRows, seenRowKeys);
 
           const validRows: RawReviewRow[] = [];
           const duplicateRows: RawReviewRow[] = [];
@@ -1152,17 +1425,7 @@ export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
             totalFailedRows += duplicateRows.length;
             await db.migrationErrorLog
               .createMany({
-                data: duplicateRows.map((row) => ({
-                  batchId: importBatchId,
-                  rowNumber: row.rowNumber,
-                  rawRowData: JSON.stringify({
-                    reviewer: row.playstoreReviewerName,
-                    evidence: row.evidenceImagePath,
-                    timestamp: row.timestamp,
-                    unit: `${row.up3Name} / ${row.ulpName}`,
-                  }),
-                  errorReason: `Duplikasi Baris Diabaikan: Ulasan [${row.playstoreReviewerName}] dengan eviden gambar identik sudah terdaftar sebelumnya. Baris dilewati (Opsi A1).`,
-                })),
+                data: duplicateRows.map((row) => duplicateRowLog(importBatchId, row)),
               })
               .catch((e) => {
                 console.error("[Batch Migrasi] Failed to log duplicate rows:", e);
@@ -1177,38 +1440,9 @@ export function createMigrationBatch(defaultDeps: MigrationBatchDeps = {}) {
           }[] = [];
 
           if (validRows.length > 0) {
-            const ratingData = validRows.map((row) => {
-              const ulpEntry = resolveUlp(row.ulpName)!;
-
-              const appVersionId =
-                versionMap.get(row.versionName.toUpperCase()) || defaultVersionId;
-
-              return {
-                timestamp: row.timestamp,
-                up3Id: ulpEntry.up3Id,
-                ulpId: ulpEntry.id,
-                playstoreReviewerName: row.playstoreReviewerName,
-                entryDate: row.entryDate,
-                evidenceImagePath: row.evidenceImagePath || "legacy/gdrive_import",
-                appVersionId,
-                originalReviewerName:
-                  row.originalReviewerName || row.playstoreReviewerName,
-                reviewerCategory: row.reviewerCategory || "Pelanggan",
-                fieldNotes: row.fieldNotes || null,
-                isDuplicate: row.isDuplicate || false,
-                source: ReviewSource.MIGRATION,
-                migrationBatchId: importBatchId,
-                validationStatus: row.validationStatus || "PENDING",
-                ocrStatus:
-                  row.evidenceImagePath &&
-                  row.evidenceImagePath.trim() !== "" &&
-                  row.evidenceImagePath !== "legacy/gdrive_import"
-                    ? OcrProcessingStatus.QUEUED
-                    : OcrProcessingStatus.COMPLETED,
-                reviewRemarks: row.reviewRemarks || null,
-                submittedById: validUserId,
-              };
-            });
+            const ratingData = validRows.map((row) =>
+              toRatingReviewData(row, resolveUlp(row.ulpName)!, lookups, importBatchId, validUserId)
+            );
 
             insertedReviews = await db.ratingReview.createManyAndReturn({
               data: ratingData,

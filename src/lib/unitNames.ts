@@ -3,6 +3,11 @@ export function ulpLookupKey(name: string): string {
   return name.trim().toUpperCase().replace(/^ULP\s+/, "").replace(/[^A-Z0-9]/g, "");
 }
 
+/** Same idea for UP3: "UP3 Lahat" and "lahat" name the same UP3. */
+export function up3LookupKey(name: string): string {
+  return name.trim().toUpperCase().replace(/^UP3\s+/, "").replace(/[^A-Z0-9]/g, "");
+}
+
 /** Master data stores unit names upper case with single spaces, the way the reference workbook writes them. */
 export function normalizeUnitName(name: string): string {
   return name.trim().replace(/\s+/g, " ").toUpperCase();

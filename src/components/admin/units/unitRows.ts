@@ -58,6 +58,26 @@ export function unitUsageParts(row: UnitRow): Array<readonly [number, string]> {
 }
 
 export type UnitDialog =
-  | { type: "up3"; row?: UnitRow }
-  | { type: "ulp"; row?: UnitRow; up3Id?: string }
+  /** thenUlpName: open the add-ULP form under the new UP3 once it is saved. */
+  | { type: "up3"; row?: UnitRow; defaultName?: string; thenUlpName?: string }
+  | { type: "ulp"; row?: UnitRow; up3Id?: string; defaultName?: string }
   | { type: "delete"; row: UnitRow };
+
+/** What /units?tambah=... asks for; the migration page links here for units its import skipped. */
+export interface UnitAddIntent {
+  type: "up3" | "ulp";
+  up3Id?: string;
+  name?: string;
+  ulpName?: string;
+}
+
+export function readUnitAddIntent(params: Record<string, string | string[] | undefined>): UnitAddIntent | null {
+  const one = (key: string) => {
+    const value = params[key];
+    const text = (Array.isArray(value) ? value[0] : value)?.trim();
+    return text ? text : undefined;
+  };
+  const type = one("tambah");
+  if (type !== "up3" && type !== "ulp") return null;
+  return { type, up3Id: one("up3"), name: one("nama"), ulpName: one("ulp") };
+}

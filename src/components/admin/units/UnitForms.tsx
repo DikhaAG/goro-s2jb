@@ -37,24 +37,29 @@ function FormActions({ onCancel, children }: FormActionsProps) {
 interface Up3FormProps {
   /** Present when editing. */
   row?: UnitRow;
+  /** Name carried over from a migration that skipped rows for this UP3. */
+  defaultName?: string;
   up3s: readonly Up3Item[];
   onDone: () => void;
+  /** Runs instead of onDone after a create, with the new UP3's id. */
+  onCreated?: (up3Id: string) => void;
 }
 
-export function Up3Form({ row, up3s, onDone }: Up3FormProps) {
+export function Up3Form({ row, defaultName, up3s, onDone, onCreated }: Up3FormProps) {
   const utils = trpc.useUtils();
   const createUp3 = trpc.unit.createUp3.useMutation();
   const updateUp3 = trpc.unit.updateUp3.useMutation();
+  const createdId = React.useRef<string | null>(null);
 
   const form = useAppForm({
-    defaultValues: { code: row?.code ?? "", name: row?.name ?? "" } satisfies Up3FormValues,
+    defaultValues: { code: row?.code ?? "", name: row?.name ?? defaultName ?? "" } satisfies Up3FormValues,
     validators: {
       onChange: up3InputSchema,
       // The server has the final word on uniqueness; its refusal lands in the form's error map, not a toast.
       onSubmitAsync: async ({ value }) => {
         try {
           if (row) await updateUp3.mutateAsync({ id: row.id, ...value });
-          else await createUp3.mutateAsync(value);
+          else createdId.current = (await createUp3.mutateAsync(value)).id;
           return undefined;
         } catch (error) {
           return messageOf(error);
@@ -64,7 +69,8 @@ export function Up3Form({ row, up3s, onDone }: Up3FormProps) {
     onSubmit: async ({ value }) => {
       await utils.unit.list.invalidate();
       toast.success(`${normalizeUnitName(value.name)} ${row ? "diperbarui" : "ditambahkan"}.`);
-      onDone();
+      if (createdId.current && onCreated) onCreated(createdId.current);
+      else onDone();
     },
   });
 
@@ -123,11 +129,13 @@ interface UlpFormProps {
   row?: UnitRow;
   /** Preselected parent when the form opens from a UP3 row. */
   up3Id?: string;
+  /** Name carried over from a migration that skipped rows for this ULP. */
+  defaultName?: string;
   up3s: readonly Up3Item[];
   onDone: () => void;
 }
 
-export function UlpForm({ row, up3Id, up3s, onDone }: UlpFormProps) {
+export function UlpForm({ row, up3Id, defaultName, up3s, onDone }: UlpFormProps) {
   const utils = trpc.useUtils();
   const createUlp = trpc.unit.createUlp.useMutation();
   const updateUlp = trpc.unit.updateUlp.useMutation();
@@ -139,7 +147,7 @@ export function UlpForm({ row, up3Id, up3s, onDone }: UlpFormProps) {
   const form = useAppForm({
     defaultValues: {
       code: row?.code ?? "",
-      name: row?.name ?? "",
+      name: row?.name ?? defaultName ?? "",
       up3Id: row?.up3Id ?? up3Id ?? "",
     } satisfies UlpFormValues,
     validators: {
@@ -198,7 +206,7 @@ export function UlpForm({ row, up3Id, up3s, onDone }: UlpFormProps) {
         }}
       >
         {(field) => (
-          <field.TextField label="Kode ULP" placeholder="ULP_XXX" uppercase autoFocus={!up3Id} hint="Contoh: ULP_RIV" />
+          <field.TextField label="Kode ULP" placeholder="ULP_XXX" uppercase autoFocus={!up3Id || Boolean(defaultName)} hint="Contoh: ULP_RIV" />
         )}
       </form.AppField>
 
@@ -218,7 +226,7 @@ export function UlpForm({ row, up3Id, up3s, onDone }: UlpFormProps) {
             label="Nama ULP"
             placeholder="ULP ..."
             uppercase
-            autoFocus={Boolean(up3Id)}
+            autoFocus={Boolean(up3Id) && !defaultName}
             hint={
               row
                 ? "Migrasi mencocokkan ULP lewat nama ini. Spreadsheet yang masih memakai nama lama tidak akan cocok lagi."

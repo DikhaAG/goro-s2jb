@@ -24,6 +24,24 @@ import {
 } from "lucide-react";
 import { useMigrationGuard } from "@/context/MigrationGuardContext";
 import { InterruptedBatchRecoveryCard } from "./InterruptedBatchRecoveryCard";
+import { UnitGapSuggestions } from "@/components/migration/UnitGapSuggestions";
+import { UnitPreflightPanel } from "@/components/migration/UnitPreflightPanel";
+import type { UnitGapSummary } from "@/lib/migrationUnitGaps";
+
+interface UploadedFile {
+  filePath: string;
+  fileName: string;
+  fileSize: number;
+}
+
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+interface Preflight {
+  upload: UploadedFile;
+  summary: UnitGapSummary & { scannedRows: number };
+}
 
 export function BulkDropzone() {
   const [file, setFile] = useState<File | null>(null);
@@ -45,6 +63,9 @@ export function BulkDropzone() {
   } = useMigrationGuard();
 
   const startMutation = trpc.migration.startMigration.useMutation();
+  const scanMutation = trpc.migration.scanUnits.useMutation();
+  const sessionQuery = trpc.auth.getSession.useQuery();
+  const [preflight, setPreflight] = useState<Preflight | null>(null);
 
   // If there's already an active or interrupted batch from context, sync activeBatchId
   useEffect(() => {
@@ -81,12 +102,27 @@ export function BulkDropzone() {
     }
   };
 
+  const beginImport = async (upload: UploadedFile) => {
+    setUploadError(null);
+    try {
+      const result = await startMutation.mutateAsync({ ...upload, targetType });
+      setPreflight(null);
+      setActiveBatchId(result.batchId);
+      await refetchStatus();
+    } catch (err) {
+      console.error("Migration error:", err);
+      setUploadError(errorMessage(err, "Gagal memulai proses migrasi berkas"));
+    }
+  };
+
   const handleStartImport = async () => {
     if (!file) return;
 
     setIsUploading(true);
     setUploadError(null);
+    setPreflight(null);
 
+    let upload: UploadedFile;
     try {
       // 1. Upload physical file to server storage
       const formData = new FormData();
@@ -104,22 +140,42 @@ export function BulkDropzone() {
       }
 
       const uploadData = await uploadRes.json();
-
-      // 2. Start background BullMQ migration
-      const result = await startMutation.mutateAsync({
-        filePath: uploadData.filePath,
-        fileName: uploadData.fileName,
-        fileSize: uploadData.fileSize,
-        targetType,
-      });
-
-      setActiveBatchId(result.batchId);
-      await refetchStatus();
-    } catch (err: any) {
-      console.error("Migration error:", err);
-      setUploadError(err.message || "Gagal memulai proses migrasi berkas");
-    } finally {
+      upload = { filePath: uploadData.filePath, fileName: uploadData.fileName, fileSize: uploadData.fileSize };
+    } catch (err) {
+      console.error("Migration upload error:", err);
+      setUploadError(errorMessage(err, "Gagal mengunggah berkas ke server"));
       setIsUploading(false);
+      return;
+    }
+
+    // 2. Check the unit columns first, so missing units surface before any row is skipped.
+    try {
+      const summary = await scanMutation.mutateAsync({ filePath: upload.filePath, fileName: upload.fileName });
+      if (summary.totalRows > 0) {
+        setPreflight({ upload, summary });
+        setIsUploading(false);
+        return;
+      }
+    } catch (err) {
+      // The check is a convenience; rows with unknown units are still held, so the import goes ahead.
+      console.warn("Unit pre-check failed, starting import anyway:", err);
+    }
+
+    // 3. Start background BullMQ migration
+    await beginImport(upload);
+    setIsUploading(false);
+  };
+
+  const rescanUnits = async () => {
+    if (!preflight) return;
+    try {
+      const summary = await scanMutation.mutateAsync({
+        filePath: preflight.upload.filePath,
+        fileName: preflight.upload.fileName,
+      });
+      setPreflight({ upload: preflight.upload, summary });
+    } catch (err) {
+      setUploadError(errorMessage(err, "Gagal memeriksa ulang unit di berkas"));
     }
   };
 
@@ -252,6 +308,18 @@ export function BulkDropzone() {
             className="hidden"
           />
 
+          {preflight && (
+            <UnitPreflightPanel
+              summary={preflight.summary}
+              isSuperAdmin={sessionQuery.data?.role === "SUPER_ADMIN"}
+              isRescanning={scanMutation.isPending}
+              isStarting={startMutation.isPending}
+              onRescan={() => void rescanUnits()}
+              onStart={() => void beginImport(preflight.upload)}
+              onCancel={() => setPreflight(null)}
+            />
+          )}
+
           {/* Realtime Live Progress Bar and Metrics Panel */}
           {activeBatchId && batchData && (
             <div
@@ -362,7 +430,12 @@ export function BulkDropzone() {
                 </div>
               </div>
 
-              {/* Error list preview if any */}
+              <UnitGapSuggestions
+                batchId={batchData.id}
+                enabled={!isProcessing && batchData.failedRows > 0}
+              />
+
+              {/* Error list preview if any (rows skipped for an unknown unit are summarized above instead) */}
               {batchData.errors && batchData.errors.length > 0 && (
                 <div className="mt-3 space-y-2">
                   <div className="text-xs font-bold text-[#b91c1c] flex items-center space-x-1">
@@ -390,6 +463,7 @@ export function BulkDropzone() {
               setFile(null);
               setActiveBatchId(null);
               setUploadError(null);
+              setPreflight(null);
               if (fileInputRef.current) fileInputRef.current.value = "";
             }}
             disabled={isProcessing}
@@ -402,13 +476,13 @@ export function BulkDropzone() {
           <button
             type="button"
             onClick={handleStartImport}
-            disabled={!file || isProcessing || isUploading}
+            disabled={!file || isProcessing || isUploading || preflight !== null}
             className="w-full sm:w-auto min-w-[220px] px-5 py-2.5 rounded-xl bg-[#006877] hover:bg-[#004e5a] text-white min-h-[44px] text-xs font-bold shadow-xs flex items-center justify-center gap-2 transition-all focus-utility-ring cursor-pointer disabled:opacity-50"
           >
             {isUploading ? (
               <>
                 <Clock className="w-4 h-4 animate-spin text-white" />
-                <span>Mengunggah Berkas ke Server...</span>
+                <span>{scanMutation.isPending ? "Memeriksa Unit di Berkas..." : "Mengunggah Berkas ke Server..."}</span>
               </>
             ) : isProcessing ? (
               <>
